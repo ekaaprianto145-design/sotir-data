@@ -4,12 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monitoring Outstanding A/R</title>
-  <!-- Library SheetJS untuk membaca file Excel (.xlsx) langsung di browser -->
+  <!-- Library SheetJS untuk membaca & menulis file Excel (.xlsx) langsung di browser -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --primary: #1e3a8a;
       --primary-hover: #1d4ed8;
+      --success: #15803d;
+      --success-hover: #166534;
       --bg: #f8fafc;
       --border: #cbd5e1;
       --text: #1e293b;
@@ -41,7 +43,8 @@
       border-radius: 8px;
     }
     .controls input[type="file"],
-    .controls select {
+    .controls select,
+    .controls button {
       padding: 6px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -51,6 +54,24 @@
     }
     .controls input[type="file"] { max-width: 210px; }
     .controls select { max-width: 205px; }
+
+    .btn-export {
+      background: var(--success) !important;
+      color: #fff !important;
+      border-color: var(--success) !important;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .btn-export:hover:not(:disabled) {
+      background: var(--success-hover) !important;
+      border-color: var(--success-hover) !important;
+    }
+    .btn-export:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
 
     .summary {
       margin-left: auto;
@@ -120,7 +141,7 @@
 <div class="container">
   <h2>Data Outstanding A/R per 31 July 2026</h2>
 
-  <!-- Bagian Upload, Filter Dropdown & Sortir -->
+  <!-- Bagian Upload, Filter Dropdown, Sortir & Unduh Excel -->
   <div class="controls">
     <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
 
@@ -149,6 +170,10 @@
       <option value="D/N Date|desc">Tanggal D/N (Terbaru)</option>
       <option value="D/N Date|asc">Tanggal D/N (Terlama)</option>
     </select>
+
+    <button type="button" id="exportBtn" class="btn-export" disabled title="Unduh data sesuai filter dan urutan saat ini">
+      Unduh Excel
+    </button>
 
     <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
   </div>
@@ -182,6 +207,7 @@
 
 <script>
   let rawData = [];
+  let visibleData = []; // Menyimpan data hasil filter & sorting yang sedang tampil
   let currentSort = { col: 'No.', dir: 'asc' };
 
   const fileInput = document.getElementById('fileInput');
@@ -190,6 +216,7 @@
   const dateFilter = document.getElementById('dateFilter');
   const groupFilter = document.getElementById('groupFilter');
   const sortSelect = document.getElementById('sortSelect');
+  const exportBtn = document.getElementById('exportBtn');
   const tableBody = document.getElementById('tableBody');
   const summaryBox = document.getElementById('summaryBox');
 
@@ -306,6 +333,10 @@
       return String(valA).localeCompare(String(valB), 'id') * multiplier;
     });
 
+    // Simpan data yang sedang tampil untuk keperluan export Excel
+    visibleData = filtered;
+    exportBtn.disabled = visibleData.length === 0;
+
     // Hitung total Outstanding hasil filter
     const totalOutstanding = filtered.reduce((sum, r) => sum + r['Outstanding'], 0);
     summaryBox.textContent = `Baris: ${filtered.length} | Total Outstanding: Rp ${formatAngka(totalOutstanding)}`;
@@ -334,6 +365,75 @@
       </tr>
     `).join('');
   }
+
+  // 3. Fungsi Unduh Excel sesuai data tabel yang sedang tampil (filter & sortir)
+  exportBtn.addEventListener('click', () => {
+    if (visibleData.length === 0) return;
+
+    const totalDpp = visibleData.reduce((sum, r) => sum + r['Dpp Amount'], 0);
+    const totalVat = visibleData.reduce((sum, r) => sum + r['Vat Amount'], 0);
+    const totalMeterai = visibleData.reduce((sum, r) => sum + r['Meterai'], 0);
+    const totalOutstanding = visibleData.reduce((sum, r) => sum + r['Outstanding'], 0);
+
+    const exportRows = visibleData.map(r => ({
+      'No.': r['No.'],
+      'Client Name': r['Client Name'],
+      'Unit': r['Unit'],
+      'D/N Date': r['D/N Date'],
+      'Nama Group': r['Nama Group'],
+      'Nama Charge': r['Nama Charge'],
+      'D/N Number': r['D/N Number'],
+      'No. Vat': r['No. Vat'],
+      'Curr.': r['Curr.'],
+      'Dpp Amount': r['Dpp Amount'],
+      'Vat Amount': r['Vat Amount'],
+      'Meterai': r['Meterai'],
+      'Outstanding': r['Outstanding']
+    }));
+
+    // Tambahkan baris Total di bagian bawah
+    exportRows.push({
+      'No.': '',
+      'Client Name': 'TOTAL',
+      'Unit': '',
+      'D/N Date': '',
+      'Nama Group': '',
+      'Nama Charge': '',
+      'D/N Number': '',
+      'No. Vat': '',
+      'Curr.': '',
+      'Dpp Amount': totalDpp,
+      'Vat Amount': totalVat,
+      'Meterai': totalMeterai,
+      'Outstanding': totalOutstanding
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+
+    // Atur lebar kolom otomatis agar tidak terpotong saat dibuka di Excel
+    const colWidths = [
+      { wch: 7 },
+      { wch: 32 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 20 },
+      { wch: 24 },
+      { wch: 20 },
+      { wch: 20 },
+      { wch: 8 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 18 }
+    ];
+    worksheet['!cols'] = colWidths;
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Outstanding AR');
+
+    const timestamp = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(workbook, `Outstanding_AR_Filtered_${timestamp}.xlsx`);
+  });
 
   // Event Listener untuk Dropdown Filter dan Klik Header Tabel
   clientFilter.addEventListener('change', renderTable);
