@@ -19,7 +19,6 @@
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
 
-    /* Dioptimalkan untuk lebar layar laptop (1280px - 1536px) */
     .container {
       width: 100%;
       max-width: 1380px;
@@ -42,7 +41,6 @@
     }
     h2 { margin: 0; color: var(--primary); font-size: 1.25rem; }
 
-    /* Menu Utama */
     .main-nav {
       display: flex;
       flex-wrap: wrap;
@@ -59,9 +57,7 @@
       cursor: pointer;
       transition: all 0.15s ease;
     }
-    .nav-btn:hover {
-      background: #e2e8f0;
-    }
+    .nav-btn:hover { background: #e2e8f0; }
     .nav-btn.active {
       background: var(--primary);
       color: #fff;
@@ -71,7 +67,6 @@
     .page-section { display: none; }
     .page-section.active { display: block; }
 
-    /* Toolbar Kontrol Ringkas untuk Laptop */
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -119,7 +114,6 @@
       white-space: nowrap;
     }
 
-    /* Card Posting File */
     .posting-card {
       background: #f8fafc;
       border: 1px dashed #94a3b8;
@@ -146,8 +140,11 @@
       background: #dbeafe;
       color: #1e40af;
     }
+    .status-badge.warn {
+      background: #fef3c7;
+      color: #92400e;
+    }
 
-    /* Tabel disesuaikan agar padat dan muat lebih banyak kolom di layar laptop */
     .table-wrapper {
       overflow-x: auto;
       max-height: 70vh;
@@ -234,7 +231,7 @@
         </div>
       </div>
       <div class="helper-text" id="postFeedback">
-        Pilih file apa saja (Excel, CSV, PDF, gambar, dokumen, dll.). Jika file berformat Excel/CSV dan berisi data tabel, isi datanya akan langsung terkirim ke menu tujuan yang sesuai.
+        Pilih file Excel/CSV/lainnya lalu klik <b>Kirim ke Tempatnya</b>. Data tabel akan otomatis masuk ke menu tujuan yang sesuai.
       </div>
     </div>
 
@@ -307,7 +304,7 @@
   <!-- ================= MENU 3: OUTSTANDING A/R ================= -->
   <section id="arSection" class="page-section">
     <div class="controls">
-      <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
+      <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" title="Pilih file data.xlsx">
 
       <select id="clientFilter" disabled title="Filter Client Name">
         <option value="">Semua Client Name</option>
@@ -403,10 +400,33 @@
 
   function parseNumber(val) {
     if (typeof val === 'number') return isNaN(val) ? 0 : val;
-    if (!val) return 0;
-    const cleaned = String(val).replace(/[^0-9.,-]/g, '').replace(',', '.');
-    const parsed = parseFloat(cleaned);
-    return isNaN(parsed) ? 0 : parsed;
+    if (val === null || val === undefined || val === '') return 0;
+    let str = String(val).trim();
+    // Tangani format minus dalam tanda kurung seperti (1.000)
+    const isNegParen = /^\(.*\)$/.test(str);
+    str = str.replace(/[^0-9.,-]/g, '');
+    if (!str) return 0;
+
+    // Jika ada koma dan titik, tentukan pemisah desimal
+    if (str.includes(',') && str.includes('.')) {
+      if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+        str = str.replace(/\./g, '').replace(',', '.');
+      } else {
+        str = str.replace(/,/g, '');
+      }
+    } else if (str.includes(',')) {
+      const parts = str.split(',');
+      // Jika bagian setelah koma 3 digit dan bukan desimal, anggap ribuan
+      if (parts.length === 2 && parts[1].length === 3 && !str.startsWith('0,')) {
+        str = str.replace(',', '');
+      } else {
+        str = str.replace(',', '.');
+      }
+    }
+
+    const parsed = parseFloat(str);
+    if (isNaN(parsed)) return 0;
+    return isNegParen ? -Math.abs(parsed) : parsed;
   }
 
   function formatBytes(bytes) {
@@ -415,6 +435,28 @@
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+  }
+
+  function formatDateValue(val) {
+    if (!val && val !== 0) return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      const d = String(val.getDate()).padStart(2, '0');
+      const m = String(val.getMonth() + 1).padStart(2, '0');
+      const y = val.getFullYear();
+      return `${d}/${m}/${y}`;
+    }
+    // Serial number tanggal Excel (umumnya antara 20000 dan 60000)
+    if (typeof val === 'number' && val > 20000 && val < 60000) {
+      const utcDays = Math.floor(val - 25569);
+      const dt = new Date(utcDays * 86400 * 1000);
+      if (!isNaN(dt.getTime())) {
+        const d = String(dt.getUTCDate()).padStart(2, '0');
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const y = dt.getUTCFullYear();
+        return `${d}/${m}/${y}`;
+      }
+    }
+    return String(val).trim();
   }
 
   function parseDateFlexible(dateStr) {
@@ -428,6 +470,29 @@
     }
     const ts = new Date(str).getTime();
     return isNaN(ts) ? 0 : ts;
+  }
+
+  function pickField(row, candidates) {
+    const keys = Object.keys(row);
+    const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    for (const cand of candidates) {
+      const targetNorm = normalize(cand);
+      const exact = keys.find(k => normalize(k) === targetNorm);
+      if (exact !== undefined && row[exact] !== '' && row[exact] !== null && row[exact] !== undefined) {
+        return row[exact];
+      }
+    }
+    return '';
+  }
+
+  function findHeaderRowIndex(sheet, requiredAnyKeywords) {
+    const rowsAsArray = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+    for (let i = 0; i < Math.min(rowsAsArray.length, 25); i++) {
+      const joined = rowsAsArray[i].map(c => String(c).toLowerCase().trim()).join(' | ');
+      const matched = requiredAnyKeywords.some(kw => joined.includes(kw.toLowerCase()));
+      if (matched) return i;
+    }
+    return 0;
   }
 
   // ================= STATE DATA =================
@@ -451,33 +516,59 @@
 
   function loadARFromWorkbook(workbook) {
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const json = XLSX.utils.sheet_to_json(sheet, { range: 3, defval: '' });
+    const headerRowIndex = findHeaderRowIndex(sheet, ['client name', 'dpp amount', 'nama group', 'd/n date']);
+    const json = XLSX.utils.sheet_to_json(sheet, { range: headerRowIndex, defval: '', raw: true });
 
-    rawData = json
-      .filter(row => row['No.'] !== '' && !isNaN(Number(row['No.'])))
-      .map(row => ({
-        'No.': Number(row['No.']),
-        'Client Name': String(row['Client Name'] || '').trim(),
-        'Unit': String(row['Unit'] || '').trim(),
-        'D/N Date': String(row['D/N Date'] || '').trim(),
-        'Nama Group': String(row['Nama Group'] || '').trim(),
-        'Nama Charge': String(row['Nama Charge'] || '').trim(),
-        'D/N Number': String(row['D/N Number'] || '').trim(),
-        'No. Vat': String(row['No. Vat'] || '').trim(),
-        'Curr.': String(row['Curr.'] || '').trim(),
-        'Dpp Amount': parseNumber(row['Dpp Amount']),
-        'Vat Amount': parseNumber(row['Vat Amount']),
-        'Meterai': parseNumber(row['Meterai']),
-        'Outstanding': parseNumber(row['Outstanding'])
-      }));
+    const mapped = json.map((row, idx) => {
+      const rawNo = pickField(row, ['No.', 'No', 'Nomor']);
+      const clientName = String(pickField(row, ['Client Name', 'Client', 'Customer Name', 'Customer'])).trim();
+      const unit = String(pickField(row, ['Unit', 'Business Unit', 'Divisi'])).trim();
+      const dnDate = formatDateValue(pickField(row, ['D/N Date', 'DN Date', 'Tanggal D/N', 'Date']));
+      const namaGroup = String(pickField(row, ['Nama Group', 'Group', 'Group Name'])).trim();
+      const namaCharge = String(pickField(row, ['Nama Charge', 'Charge', 'Charge Name', 'Keterangan'])).trim();
+      const dnNumber = String(pickField(row, ['D/N Number', 'DN Number', 'No. D/N', 'No DN'])).trim();
+      const noVat = String(pickField(row, ['No. Vat', 'No VAT', 'VAT Number', 'Faktur Pajak'])).trim();
+      const curr = String(pickField(row, ['Curr.', 'Curr', 'Currency', 'Mata Uang'])).trim();
+      const dppAmount = parseNumber(pickField(row, ['Dpp Amount', 'DPP Amount', 'DPP', 'Dpp']));
+      const vatAmount = parseNumber(pickField(row, ['Vat Amount', 'VAT Amount', 'VAT', 'PPN']));
+      const meterai = parseNumber(pickField(row, ['Meterai', 'Bea Meterai', 'Stamp']));
+      const outstanding = parseNumber(pickField(row, ['Outstanding', 'Saldo', 'Sisa', 'Amount']));
+
+      const hasAnyData = clientName || unit || dnNumber || noVat || dppAmount !== 0 || vatAmount !== 0 || outstanding !== 0;
+      const numericNo = Number(String(rawNo).replace(/[^0-9.-]/g, ''));
+      const finalNo = !isNaN(numericNo) && numericNo > 0 ? numericNo : (idx + 1);
+
+      return {
+        _hasData: hasAnyData,
+        'No.': finalNo,
+        'Client Name': clientName,
+        'Unit': unit,
+        'D/N Date': dnDate,
+        'Nama Group': namaGroup,
+        'Nama Charge': namaCharge,
+        'D/N Number': dnNumber,
+        'No. Vat': noVat,
+        'Curr.': curr,
+        'Dpp Amount': dppAmount,
+        'Vat Amount': vatAmount,
+        'Meterai': meterai,
+        'Outstanding': outstanding
+      };
+    });
+
+    rawData = mapped
+      .filter(r => r._hasData)
+      .map(({ _hasData, ...rest }) => rest);
 
     populateFilters();
-    clientFilter.disabled = false;
-    unitFilter.disabled = false;
-    dateFilter.disabled = false;
-    groupFilter.disabled = false;
-    sortSelect.disabled = false;
+    const hasRows = rawData.length > 0;
+    clientFilter.disabled = !hasRows;
+    unitFilter.disabled = !hasRows;
+    dateFilter.disabled = !hasRows;
+    groupFilter.disabled = !hasRows;
+    sortSelect.disabled = !hasRows;
     renderTable();
+    return rawData.length;
   }
 
   fileInput.addEventListener('change', (e) => {
@@ -485,7 +576,7 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (evt) => {
-      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: true });
       loadARFromWorkbook(workbook);
     };
     reader.readAsArrayBuffer(file);
@@ -541,7 +632,7 @@
     summaryBox.textContent = `Baris: ${filtered.length} | Total Outstanding: Rp ${formatAngka(totalOutstanding)}`;
 
     if (filtered.length === 0) {
-      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan filter yang dipilih.</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan filter atau file belum memiliki baris data valid.</td></tr>';
       return;
     }
 
@@ -593,41 +684,21 @@
   const outTableBody = document.getElementById('outTableBody');
   const outSummaryBox = document.getElementById('outSummaryBox');
 
-  function pickField(row, candidates) {
-    const keys = Object.keys(row);
-    for (const cand of candidates) {
-      const exact = keys.find(k => k.trim().toLowerCase() === cand.trim().toLowerCase());
-      if (exact !== undefined && row[exact] !== '') return row[exact];
-    }
-    return '';
-  }
-
   function loadOutstandingFromWorkbook(workbook) {
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const rowsAsArray = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-
-    // Cari baris header yang mengandung 'Unit' dan 'D/N Number' / 'Outstanding'
-    let headerRowIndex = 0;
-    for (let i = 0; i < Math.min(rowsAsArray.length, 15); i++) {
-      const joined = rowsAsArray[i].map(c => String(c).toLowerCase()).join(' ');
-      if (joined.includes('unit') && (joined.includes('d/n') || joined.includes('outstanding'))) {
-        headerRowIndex = i;
-        break;
-      }
-    }
-
-    const json = XLSX.utils.sheet_to_json(sheet, { range: headerRowIndex, defval: '' });
+    const headerRowIndex = findHeaderRowIndex(sheet, ['due date', '30-jun-26', '30 jun 26', 'penalty 0.10%', 'penalty 0,10%']);
+    const json = XLSX.utils.sheet_to_json(sheet, { range: headerRowIndex, defval: '', raw: true });
 
     outRawData = json
       .map(row => {
-        const unit = String(pickField(row, ['Unit'])).trim();
-        const dnNumber = String(pickField(row, ['D/N Number', 'DN Number'])).trim();
-        const vatNumber = String(pickField(row, ['VAT Number', 'No. Vat', 'No VAT'])).trim();
-        const dueDate = String(pickField(row, ['Due Date'])).trim();
-        const dueDatePlus1 = String(pickField(row, ['Due Date +1', 'Due Date+1'])).trim();
-        const penalty = parseNumber(pickField(row, ['penalty', 'Penalty']));
-        const jun30 = parseNumber(pickField(row, ['30-Jun-26', '30 Jun 26', '30/06/2026']));
-        const outstanding = parseNumber(pickField(row, ['Outstanding']));
+        const unit = String(pickField(row, ['Unit', 'Business Unit', 'Divisi'])).trim();
+        const dnNumber = String(pickField(row, ['D/N Number', 'DN Number', 'No. D/N'])).trim();
+        const vatNumber = String(pickField(row, ['VAT Number', 'No. Vat', 'No VAT', 'Faktur Pajak'])).trim();
+        const dueDate = formatDateValue(pickField(row, ['Due Date', 'Jatuh Tempo']));
+        const dueDatePlus1 = formatDateValue(pickField(row, ['Due Date +1', 'Due Date+1', 'Due Date + 1']));
+        const penalty = parseNumber(pickField(row, ['penalty', 'Penalty', 'Denda']));
+        const jun30 = parseNumber(pickField(row, ['30-Jun-26', '30 Jun 26', '30/06/2026', '30-06-2026']));
+        const outstanding = parseNumber(pickField(row, ['Outstanding', 'Saldo', 'Sisa', 'Amount']));
         const rawPenalty010 = pickField(row, ['Penalty 0.10%', 'Penalty 0,10%', '0,10%', '0.10%']);
         const penalty010 = rawPenalty010 !== '' ? parseNumber(rawPenalty010) : Number((outstanding * 0.001).toFixed(2));
 
@@ -643,13 +714,15 @@
           'Penalty 0.10%': penalty010
         };
       })
-      .filter(r => r['Unit'] || r['D/N Number'] || r['Outstanding'] !== 0);
+      .filter(r => r['Unit'] || r['D/N Number'] || r['VAT Number'] || r['Outstanding'] !== 0);
 
     populateOutFilters();
-    outUnitFilter.disabled = false;
-    outSearchInput.disabled = false;
-    outSortSelect.disabled = false;
+    const hasRows = outRawData.length > 0;
+    outUnitFilter.disabled = !hasRows;
+    outSearchInput.disabled = !hasRows;
+    outSortSelect.disabled = !hasRows;
     renderOutTable();
+    return outRawData.length;
   }
 
   outFileInput.addEventListener('change', (e) => {
@@ -657,7 +730,7 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (evt) => {
-      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: true });
       loadOutstandingFromWorkbook(workbook);
     };
     reader.readAsArrayBuffer(file);
@@ -701,7 +774,7 @@
     outSummaryBox.textContent = `Baris: ${filtered.length} | Outstanding: Rp ${formatAngka(totalOut)} | Penalty 0.10%: Rp ${formatAngka(totalPen010)}`;
 
     if (filtered.length === 0) {
-      outTableBody.innerHTML = '<tr><td colspan="9" class="empty-msg">Tidak ada data OUTSTANDING yang cocok.</td></tr>';
+      outTableBody.innerHTML = '<tr><td colspan="9" class="empty-msg">Tidak ada data OUTSTANDING yang cocok atau file belum memiliki baris data valid.</td></tr>';
       return;
     }
 
@@ -747,17 +820,26 @@
   const postedFilesBody = document.getElementById('postedFilesBody');
 
   function detectWorkbookTarget(workbook) {
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-    const flatText = rows.slice(0, 12).flat().map(v => String(v).toLowerCase()).join(' ');
+    let outScore = 0;
+    let arScore = 0;
 
-    if (flatText.includes('client name') || flatText.includes('nama group') || flatText.includes('dpp amount')) {
-      return 'ar';
+    for (const sheetName of workbook.SheetNames) {
+      const sheet = workbook.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      const flatText = rows.slice(0, 25).flat().map(v => String(v).toLowerCase()).join(' ');
+
+      if (flatText.includes('due date') || flatText.includes('30-jun-26') || flatText.includes('30 jun 26') || flatText.includes('penalty 0.10%') || flatText.includes('penalty 0,10%')) {
+        outScore += 2;
+      }
+      if (flatText.includes('penalty')) {
+        outScore += 1;
+      }
+      if (flatText.includes('client name') || flatText.includes('nama group') || flatText.includes('nama charge') || flatText.includes('dpp amount') || flatText.includes('vat amount')) {
+        arScore += 2;
+      }
     }
-    if (flatText.includes('due date') || flatText.includes('penalty') || flatText.includes('30-jun-26')) {
-      return 'outstanding';
-    }
-    return 'ar';
+
+    return outScore > arScore ? 'outstanding' : 'ar';
   }
 
   function renderPostedFiles() {
@@ -773,7 +855,7 @@
         <td>${escapeHtml(item.type || 'File')}</td>
         <td class="num">${formatBytes(item.size)}</td>
         <td><span class="status-badge info">${escapeHtml(item.targetLabel)}</span></td>
-        <td><span class="status-badge">${escapeHtml(item.status)}</span></td>
+        <td><span class="status-badge ${item.isWarn ? 'warn' : ''}">${escapeHtml(item.status)}</span></td>
         <td>${escapeHtml(item.time)}</td>
         <td class="center">
           <button type="button" class="btn-action" style="height:26px; padding:0 10px; font-size:11px; background:#1e3a8a;" onclick="openTargetFromLog(${idx})">Buka</button>
@@ -785,17 +867,13 @@
   window.openTargetFromLog = function(index) {
     const item = postedFiles[index];
     if (!item) return;
-    if (item.targetKey === 'outstanding') {
-      switchMenu('outstandingSection');
-    } else {
-      switchMenu('arSection');
-    }
+    switchMenu(item.targetKey === 'outstanding' ? 'outstandingSection' : 'arSection');
   };
 
   btnPostFile.addEventListener('click', () => {
     const file = postFileInput.files[0];
     if (!file) {
-      postFeedback.textContent = 'Silakan klik Choose File terlebih dahulu untuk memilih file.';
+      postFeedback.textContent = 'Silakan pilih file terlebih dahulu sebelum klik Kirim ke Tempatnya.';
       return;
     }
 
@@ -803,26 +881,38 @@
     reader.onload = (evt) => {
       const buffer = new Uint8Array(evt.target.result);
       let chosenTarget = targetMenuSelect.value;
-      let statusMsg = 'Terkirim ke daftar file';
-      let workbook = null;
+      let statusMsg = 'Tersimpan di daftar file';
+      let isWarn = false;
+      let loadedCount = 0;
 
       try {
-        workbook = XLSX.read(buffer, { type: 'array' });
+        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
         if (workbook && workbook.SheetNames && workbook.SheetNames.length > 0) {
           if (chosenTarget === 'auto') {
             chosenTarget = detectWorkbookTarget(workbook);
           }
+
           if (chosenTarget === 'outstanding') {
-            loadOutstandingFromWorkbook(workbook);
-            statusMsg = 'Terkirim & dimuat ke OUTSTANDING';
+            loadedCount = loadOutstandingFromWorkbook(workbook);
           } else {
-            loadARFromWorkbook(workbook);
-            statusMsg = 'Terkirim & dimuat ke OUTSTANDING A/R';
+            loadedCount = loadARFromWorkbook(workbook);
           }
+
+          if (loadedCount > 0) {
+            statusMsg = `Berhasil dimuat (${loadedCount} baris)`;
+          } else {
+            statusMsg = 'File terbaca, tetapi 0 baris cocok (cek header kolom)';
+            isWarn = true;
+          }
+        } else {
+          if (chosenTarget === 'auto') chosenTarget = 'ar';
+          statusMsg = 'Bukan file spreadsheet/tabel, tersimpan di log';
+          isWarn = true;
         }
       } catch (err) {
         if (chosenTarget === 'auto') chosenTarget = 'ar';
-        statusMsg = 'File tersimpan sesuai tujuan';
+        statusMsg = 'Format bukan Excel/CSV, tersimpan di log';
+        isWarn = true;
       }
 
       const targetLabel = chosenTarget === 'outstanding' ? 'OUTSTANDING' : 'OUTSTANDING A/R';
@@ -830,17 +920,18 @@
 
       postedFiles.unshift({
         name: file.name,
-        type: file.type || file.name.split('.').pop().toUpperCase(),
+        type: file.type || (file.name.split('.').pop() || 'FILE').toUpperCase(),
         size: file.size,
         targetKey: chosenTarget,
         targetLabel,
         status: statusMsg,
+        isWarn,
         time: nowTime
       });
 
       renderPostedFiles();
-      postFeedback.textContent = `File "${file.name}" berhasil diproses ke menu ${targetLabel}.`;
-      switchMenu(chosenTarget === 'outstanding' ? 'outstandingSection' : 'arSection');
+      postFeedback.innerHTML = `File <b>${escapeHtml(file.name)}</b> diproses ke <b>${escapeHtml(targetLabel)}</b> (${escapeHtml(statusMsg)}). Klik tombol <b>Buka</b> pada baris riwayat atau klik tab menu di atas untuk melihat datanya.`;
+      postFileInput.value = '';
     };
 
     reader.readAsArrayBuffer(file);
