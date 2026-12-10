@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitoring Outstanding A/R</title>
+  <!-- Library SheetJS untuk membaca file Excel (.xlsx) langsung di browser -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1400px; margin: auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    h2 { margin-top: 0; color: var(--primary); font-size: 1.4rem; }
+
+    /* Toolbar Kontrol */
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+      align-items: center; background: #f1f5f9; padding: 14px; border-radius: 8px;
+    }
+    .controls input[type="file"],
+    .controls input[type="text"],
+    .controls select {
+      padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: #fff;
+    }
+    .controls input[type="text"] { flex: 1; min-width: 240px; }
+    .summary {
+      margin-left: auto; font-size: 14px; font-weight: 600; color: var(--primary);
+      background: #dbeafe; padding: 8px 14px; border-radius: 6px;
+    }
+
+    /* Tabel */
+    .table-wrapper { overflow-x: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      position: sticky; top: 0; background: var(--primary); color: #fff;
+      padding: 10px 8px; text-align: left; cursor: pointer; user-select: none; white-space: nowrap;
+    }
+    thead th:hover { background: var(--primary-hover); }
+    thead th span.sort-icon { margin-left: 5px; font-size: 11px; opacity: 0.8; }
+    tbody td { padding: 8px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    tbody tr:hover { background: #f1f5f9; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .center { text-align: center; }
+    .empty-msg { text-align: center; padding: 30px; color: #64748b; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Data Outstanding A/R per 31 July 2026</h2>
+
+  <!-- Bagian Upload, Pencarian & Filter -->
+  <div class="controls">
+    <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
+    <input type="text" id="searchInput" placeholder="Cari Client Name, Unit, D/N Number, No. Vat, Charge..." disabled>
+    <select id="groupFilter" disabled>
+      <option value="">Semua Group</option>
+    </select>
+    <select id="sortSelect" disabled>
+      <option value="No.|asc">Urutkan: No. (Terkecil)</option>
+      <option value="Outstanding|desc">Outstanding (Terbesar)</option>
+      <option value="Outstanding|asc">Outstanding (Terkecil)</option>
+      <option value="Client Name|asc">Client Name (A - Z)</option>
+      <option value="Client Name|desc">Client Name (Z - A)</option>
+      <option value="D/N Date|desc">Tanggal D/N (Terbaru)</option>
+      <option value="D/N Date|asc">Tanggal D/N (Terlama)</option>
+    </select>
+    <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
+  </div>
+
+  <!-- Bagian Tabel -->
+  <div class="table-wrapper">
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th data-col="No.">No. <span class="sort-icon">↕</span></th>
+          <th data-col="Client Name">Client Name <span class="sort-icon">↕</span></th>
+          <th data-col="Unit">Unit <span class="sort-icon">↕</span></th>
+          <th data-col="D/N Date">D/N Date <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Group">Nama Group <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Charge">Nama Charge <span class="sort-icon">↕</span></th>
+          <th data-col="D/N Number">D/N Number <span class="sort-icon">↕</span></th>
+          <th data-col="No. Vat">No. Vat <span class="sort-icon">↕</span></th>
+          <th data-col="Curr.">Curr. <span class="sort-icon">↕</span></th>
+          <th data-col="Dpp Amount" class="num">Dpp Amount <span class="sort-icon">↕</span></th>
+          <th data-col="Vat Amount" class="num">Vat Amount <span class="sort-icon">↕</span></th>
+          <th data-col="Meterai" class="num">Meterai <span class="sort-icon">↕</span></th>
+          <th data-col="Outstanding" class="num">Outstanding <span class="sort-icon">↕</span></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="13" class="empty-msg">Silakan pilih file <b>data.xlsx</b> terlebih dahulu untuk memuat data.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let rawData = [];
+  let currentSort = { col: 'No.', dir: 'asc' };
+
+  const fileInput = document.getElementById('fileInput');
+  const searchInput = document.getElementById('searchInput');
+  const groupFilter = document.getElementById('groupFilter');
+  const sortSelect = document.getElementById('sortSelect');
+  const tableBody = document.getElementById('tableBody');
+  const summaryBox = document.getElementById('summaryBox');
+
+  // 1. Membaca File Excel (Melewati 3 baris judul atas, mengambil header di baris ke-4)
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const data = new Uint8Array(evt.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+      // range: 3 artinya mulai membaca dari baris indeks ke-3 (baris ke-4 di Excel)
+      const json = XLSX.utils.sheet_to_json(sheet, { range: 3, defval: '' });
+
+      // Filter hanya baris transaksi yang memiliki nomor urut ('No.') dan abaikan baris Total bawah
+      rawData = json.filter(row => row['No.'] !== '' && !isNaN(Number(row['No.']))).map(row => ({
+        'No.': Number(row['No.']),
+        'Client Name': String(row['Client Name'] || '').trim(),
+        'Unit': String(row['Unit'] || '').trim(),
+        'D/N Date': String(row['D/N Date'] || '').trim(),
+        'Nama Group': String(row['Nama Group'] || '').trim(),
+        'Nama Charge': String(row['Nama Charge'] || '').trim(),
+        'D/N Number': String(row['D/N Number'] || '').trim(),
+        'No. Vat': String(row['No. Vat'] || '').trim(),
+        'Curr.': String(row['Curr.'] || '').trim(),
+        'Dpp Amount': Number(row['Dpp Amount']) || 0,
+        'Vat Amount': Number(row['Vat Amount']) || 0,
+        'Meterai': Number(row['Meterai']) || 0,
+        'Outstanding': Number(row['Outstanding']) || 0
+      }));
+
+      populateGroupFilter();
+      searchInput.disabled = false;
+      groupFilter.disabled = false;
+      sortSelect.disabled = false;
+      renderTable();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  // Mengisi dropdown filter Nama Group secara otomatis dari data
+  function populateGroupFilter() {
+    const groups = [...new Set(rawData.map(r => r['Nama Group']).filter(Boolean))].sort();
+    groupFilter.innerHTML = '<option value="">Semua Group</option>' +
+      groups.map(g => `<option value="${g}">${g}</option>`).join('');
+  }
+
+  // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
+  function parseDateID(dateStr) {
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return 0;
+    return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
+  }
+
+  // Format angka ke Rupiah
+  function formatAngka(num) {
+    return new Intl.NumberFormat('id-ID').format(num);
+  }
+
+  // 2. Fungsi Utama Pencarian, Filter, dan Penyortiran
+  function renderTable() {
+    const keyword = searchInput.value.toLowerCase().trim();
+    const selectedGroup = groupFilter.value;
+
+    // Filter & Pencarian
+    let filtered = rawData.filter(row => {
+      const matchGroup = !selectedGroup || row['Nama Group'] === selectedGroup;
+      const matchKeyword = !keyword || [
+        row['No.'], row['Client Name'], row['Unit'], row['D/N Date'],
+        row['Nama Group'], row['Nama Charge'], row['D/N Number'], row['No. Vat']
+      ].some(val => String(val).toLowerCase().includes(keyword));
+
+      return matchGroup && matchKeyword;
+    });
+
+    // Penyortiran
+    const { col, dir } = currentSort;
+    const multiplier = dir === 'asc' ? 1 : -1;
+
+    filtered.sort((a, b) => {
+      let valA = a[col];
+      let valB = b[col];
+
+      if (col === 'D/N Date') {
+        return (parseDateID(valA) - parseDateID(valB)) * multiplier;
+      }
+      if (typeof valA === 'number' && typeof valB === 'number') {
+        return (valA - valB) * multiplier;
+      }
+      return String(valA).localeCompare(String(valB), 'id') * multiplier;
+    });
+
+    // Hitung total Outstanding hasil filter
+    const totalOutstanding = filtered.reduce((sum, r) => sum + r['Outstanding'], 0);
+    summaryBox.textContent = `Baris: ${filtered.length} | Total Outstanding: Rp ${formatAngka(totalOutstanding)}`;
+
+    // Render ke HTML
+    if (filtered.length === 0) {
+      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan pencarian.</td></tr>';
+      return;
+    }
+
+    tableBody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="center">${r['No.']}</td>
+        <td><b>${r['Client Name']}</b></td>
+        <td>${r['Unit']}</td>
+        <td class="center">${r['D/N Date']}</td>
+        <td>${r['Nama Group']}</td>
+        <td>${r['Nama Charge']}</td>
+        <td>${r['D/N Number']}</td>
+        <td>${r['No. Vat']}</td>
+        <td class="center">${r['Curr.']}</td>
+        <td class="num">${formatAngka(r['Dpp Amount'])}</td>
+        <td class="num">${formatAngka(r['Vat Amount'])}</td>
+        <td class="num">${formatAngka(r['Meterai'])}</td>
+        <td class="num"><b>${formatAngka(r['Outstanding'])}</b></td>
+      </tr>
+    `).join('');
+  }
+
+  // Event Listener untuk Input Pencarian, Dropdown Filter, dan Klik Header Tabel
+  searchInput.addEventListener('input', renderTable);
+  groupFilter.addEventListener('change', renderTable);
+
+  sortSelect.addEventListener('change', (e) => {
+    const [col, dir] = e.target.value.split('|');
+    currentSort = { col, dir };
+    renderTable();
+  });
+
+  document.querySelectorAll('thead th').forEach(th => {
+    th.addEventListener('click', () => {
+      if (rawData.length === 0) return;
+      const col = th.dataset.col;
+      currentSort.dir = (currentSort.col === col && currentSort.dir === 'asc') ? 'desc' : 'asc';
+      currentSort.col = col;
+      renderTable();
+    });
+  });
+</script>
+
+</body>
+</html>
