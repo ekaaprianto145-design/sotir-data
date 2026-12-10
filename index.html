@@ -3,22 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Monitoring OUTSTANDING & OUTSTANDING A/R</title>
-  <!-- Library SheetJS untuk membaca file Excel / CSV di browser -->
+  <title>Monitoring Outstanding A/R</title>
+  <!-- Library SheetJS untuk membaca file Excel (.xlsx) langsung di browser -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --primary: #1e3a8a;
       --primary-hover: #1d4ed8;
-      --accent: #0f766e;
       --bg: #f8fafc;
       --border: #cbd5e1;
       --text: #1e293b;
-      --muted: #64748b;
     }
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
 
+    /* Dioptimalkan untuk lebar layar laptop (1280px - 1536px) */
     .container {
       width: 100%;
       max-width: 1380px;
@@ -28,45 +27,9 @@
       border-radius: 10px;
       box-shadow: 0 2px 10px rgba(0,0,0,0.06);
     }
+    h2 { margin: 0 0 12px 0; color: var(--primary); font-size: 1.25rem; }
 
-    .top-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 10px;
-    }
-    h2 { margin: 0; color: var(--primary); font-size: 1.25rem; }
-
-    .main-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .nav-btn {
-      padding: 8px 16px;
-      border: 1px solid var(--border);
-      background: #f1f5f9;
-      color: var(--text);
-      border-radius: 7px;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .nav-btn:hover { background: #e2e8f0; }
-    .nav-btn.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-
-    .page-section { display: none; }
-    .page-section.active { display: block; }
-
+    /* Toolbar Kontrol Ringkas untuk Laptop */
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -78,8 +41,7 @@
       border-radius: 8px;
     }
     .controls input[type="file"],
-    .controls select,
-    .controls input[type="text"] {
+    .controls select {
       padding: 6px 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -87,21 +49,8 @@
       background: #fff;
       height: 34px;
     }
+    .controls input[type="file"] { max-width: 210px; }
     .controls select { max-width: 205px; }
-    .controls input[type="text"] { min-width: 190px; }
-
-    .btn-action {
-      padding: 0 14px;
-      height: 34px;
-      border: none;
-      border-radius: 6px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-action:hover { opacity: 0.92; }
 
     .summary {
       margin-left: auto;
@@ -114,40 +63,10 @@
       white-space: nowrap;
     }
 
-    .posting-card {
-      background: #f8fafc;
-      border: 1px dashed #94a3b8;
-      border-radius: 8px;
-      padding: 18px;
-      margin-bottom: 14px;
-    }
-    .posting-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-    }
-    .status-badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 5px;
-      font-size: 11px;
-      font-weight: 600;
-      background: #dcfce7;
-      color: #166534;
-    }
-    .status-badge.info {
-      background: #dbeafe;
-      color: #1e40af;
-    }
-    .status-badge.warn {
-      background: #fef3c7;
-      color: #92400e;
-    }
-
+    /* Tabel disesuaikan agar padat dan muat lebih banyak kolom di layar laptop */
     .table-wrapper {
       overflow-x: auto;
-      max-height: 70vh;
+      max-height: 72vh;
       border: 1px solid var(--border);
       border-radius: 6px;
     }
@@ -177,6 +96,7 @@
       border-bottom: 1px solid #e2e8f0;
       white-space: nowrap;
     }
+    /* Batasi lebar teks panjang agar kolom angka tetap terlihat tanpa scroll berlebih di laptop */
     td.client-col {
       max-width: 210px;
       overflow: hidden;
@@ -192,319 +112,78 @@
     tbody tr:hover { background: #eff6ff; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .center { text-align: center; }
-    .empty-msg { text-align: center; padding: 28px; color: var(--muted); font-size: 13px; }
-    .helper-text { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .empty-msg { text-align: center; padding: 28px; color: #64748b; font-size: 13px; }
   </style>
 </head>
 <body>
 
 <div class="container">
-  <div class="top-header">
-    <h2 id="pageTitle">Posting File</h2>
-    <nav class="main-nav" aria-label="Menu Utama">
-      <button type="button" class="nav-btn active" data-target="postingSection">Posting File</button>
-      <button type="button" class="nav-btn" data-target="outstandingSection">OUTSTANDING</button>
-      <button type="button" class="nav-btn" data-target="arSection">OUTSTANDING A/R</button>
-    </nav>
+  <h2>Data Outstanding A/R per 31 July 2026</h2>
+
+  <!-- Bagian Upload, Filter Dropdown & Sortir -->
+  <div class="controls">
+    <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
+
+    <select id="clientFilter" disabled title="Filter Client Name">
+      <option value="">Semua Client Name</option>
+    </select>
+
+    <select id="unitFilter" disabled title="Filter Unit">
+      <option value="">Semua Unit</option>
+    </select>
+
+    <select id="dateFilter" disabled title="Filter D/N Date">
+      <option value="">Semua D/N Date</option>
+    </select>
+
+    <select id="groupFilter" disabled title="Filter Nama Group">
+      <option value="">Semua Group</option>
+    </select>
+
+    <select id="sortSelect" disabled title="Urutkan data">
+      <option value="No.|asc">Urutkan: No. (Terkecil)</option>
+      <option value="Outstanding|desc">Outstanding (Terbesar)</option>
+      <option value="Outstanding|asc">Outstanding (Terkecil)</option>
+      <option value="Client Name|asc">Client Name (A - Z)</option>
+      <option value="Client Name|desc">Client Name (Z - A)</option>
+      <option value="D/N Date|desc">Tanggal D/N (Terbaru)</option>
+      <option value="D/N Date|asc">Tanggal D/N (Terlama)</option>
+    </select>
+
+    <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
   </div>
 
-  <!-- ================= MENU 1: POSTING FILE ================= -->
-  <section id="postingSection" class="page-section active">
-    <div class="posting-card">
-      <div class="posting-grid">
-        <div>
-          <label for="postFileInput" style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Pilih File (Semua Jenis File)</label>
-          <input type="file" id="postFileInput" accept="*/*">
-        </div>
-
-        <div>
-          <label for="targetMenuSelect" style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Kirim / Tempatkan ke Menu</label>
-          <select id="targetMenuSelect">
-            <option value="auto">Otomatis Sesuai Isi File</option>
-            <option value="ar">OUTSTANDING A/R</option>
-            <option value="outstanding">OUTSTANDING</option>
-          </select>
-        </div>
-
-        <div style="align-self:flex-end;">
-          <button type="button" class="btn-action" id="btnPostFile">Kirim ke Tempatnya</button>
-        </div>
-      </div>
-      <div class="helper-text" id="postFeedback">
-        Pilih file Excel/CSV/lainnya lalu klik <b>Kirim ke Tempatnya</b>. Data tabel akan otomatis masuk ke menu tujuan yang sesuai.
-      </div>
-    </div>
-
-    <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th class="center">No.</th>
-            <th>Nama File</th>
-            <th>Tipe File</th>
-            <th class="num">Ukuran</th>
-            <th>Tujuan Menu</th>
-            <th>Status</th>
-            <th>Waktu Posting</th>
-            <th class="center">Aksi</th>
-          </tr>
-        </thead>
-        <tbody id="postedFilesBody">
-          <tr><td colspan="8" class="empty-msg">Belum ada file yang diposting.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ================= MENU 2: OUTSTANDING ================= -->
-  <section id="outstandingSection" class="page-section">
-    <div class="controls">
-      <input type="file" id="outFileInput" accept=".xlsx, .xls, .csv" title="Pilih file data OUTSTANDING">
-
-      <select id="outUnitFilter" disabled title="Filter Unit">
-        <option value="">Semua Unit</option>
-      </select>
-
-      <input type="text" id="outSearchInput" placeholder="Cari D/N Number / VAT Number..." disabled>
-
-      <select id="outSortSelect" disabled title="Urutkan data OUTSTANDING">
-        <option value="Unit|asc">Urutkan: Unit (A - Z)</option>
-        <option value="Outstanding|desc">Outstanding (Terbesar)</option>
-        <option value="Outstanding|asc">Outstanding (Terkecil)</option>
-        <option value="Penalty 0.10%|desc">Penalty 0.10% (Terbesar)</option>
-        <option value="Due Date|asc">Due Date (Terlama)</option>
-        <option value="Due Date|desc">Due Date (Terbaru)</option>
-      </select>
-
-      <div class="summary" id="outSummaryBox">Baris: 0 | Outstanding: Rp 0 | Penalty 0.10%: Rp 0</div>
-    </div>
-
-    <div class="table-wrapper">
-      <table id="outTable">
-        <thead>
-          <tr>
-            <th data-col="Unit">Unit <span class="sort-icon">↕</span></th>
-            <th data-col="D/N Number">D/N Number <span class="sort-icon">↕</span></th>
-            <th data-col="VAT Number">VAT Number <span class="sort-icon">↕</span></th>
-            <th data-col="Due Date" class="center">Due Date <span class="sort-icon">↕</span></th>
-            <th data-col="Due Date +1" class="center">Due Date +1 <span class="sort-icon">↕</span></th>
-            <th data-col="penalty" class="num">penalty <span class="sort-icon">↕</span></th>
-            <th data-col="30-Jun-26" class="num">30-Jun-26 <span class="sort-icon">↕</span></th>
-            <th data-col="Outstanding" class="num">Outstanding <span class="sort-icon">↕</span></th>
-            <th data-col="Penalty 0.10%" class="num">Penalty 0.10% (0,10%) <span class="sort-icon">↕</span></th>
-          </tr>
-        </thead>
-        <tbody id="outTableBody">
-          <tr><td colspan="9" class="empty-msg">Silakan muat file melalui menu <b>Posting File</b> atau pilih file di atas untuk menampilkan data <b>OUTSTANDING</b>.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ================= MENU 3: OUTSTANDING A/R ================= -->
-  <section id="arSection" class="page-section">
-    <div class="controls">
-      <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" title="Pilih file data.xlsx">
-
-      <select id="clientFilter" disabled title="Filter Client Name">
-        <option value="">Semua Client Name</option>
-      </select>
-
-      <select id="unitFilter" disabled title="Filter Unit">
-        <option value="">Semua Unit</option>
-      </select>
-
-      <select id="dateFilter" disabled title="Filter D/N Date">
-        <option value="">Semua D/N Date</option>
-      </select>
-
-      <select id="groupFilter" disabled title="Filter Nama Group">
-        <option value="">Semua Group</option>
-      </select>
-
-      <select id="sortSelect" disabled title="Urutkan data">
-        <option value="No.|asc">Urutkan: No. (Terkecil)</option>
-        <option value="Outstanding|desc">Outstanding (Terbesar)</option>
-        <option value="Outstanding|asc">Outstanding (Terkecil)</option>
-        <option value="Client Name|asc">Client Name (A - Z)</option>
-        <option value="Client Name|desc">Client Name (Z - A)</option>
-        <option value="D/N Date|desc">Tanggal D/N (Terbaru)</option>
-        <option value="D/N Date|asc">Tanggal D/N (Terlama)</option>
-      </select>
-
-      <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
-    </div>
-
-    <div class="table-wrapper">
-      <table id="dataTable">
-        <thead>
-          <tr>
-            <th data-col="No." class="center">No. <span class="sort-icon">↕</span></th>
-            <th data-col="Client Name">Client Name <span class="sort-icon">↕</span></th>
-            <th data-col="Unit">Unit <span class="sort-icon">↕</span></th>
-            <th data-col="D/N Date" class="center">D/N Date <span class="sort-icon">↕</span></th>
-            <th data-col="Nama Group">Group <span class="sort-icon">↕</span></th>
-            <th data-col="Nama Charge">Charge <span class="sort-icon">↕</span></th>
-            <th data-col="D/N Number">D/N Number <span class="sort-icon">↕</span></th>
-            <th data-col="No. Vat">No. Vat <span class="sort-icon">↕</span></th>
-            <th data-col="Curr." class="center">Curr. <span class="sort-icon">↕</span></th>
-            <th data-col="Dpp Amount" class="num">DPP <span class="sort-icon">↕</span></th>
-            <th data-col="Vat Amount" class="num">VAT <span class="sort-icon">↕</span></th>
-            <th data-col="Meterai" class="num">Meterai <span class="sort-icon">↕</span></th>
-            <th data-col="Outstanding" class="num">Outstanding <span class="sort-icon">↕</span></th>
-          </tr>
-        </thead>
-        <tbody id="tableBody">
-          <tr><td colspan="13" class="empty-msg">Silakan pilih file <b>data.xlsx</b> terlebih dahulu untuk memuat data.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <!-- Bagian Tabel -->
+  <div class="table-wrapper">
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th data-col="No." class="center">No. <span class="sort-icon">↕</span></th>
+          <th data-col="Client Name">Client Name <span class="sort-icon">↕</span></th>
+          <th data-col="Unit">Unit <span class="sort-icon">↕</span></th>
+          <th data-col="D/N Date" class="center">D/N Date <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Group">Group <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Charge">Charge <span class="sort-icon">↕</span></th>
+          <th data-col="D/N Number">D/N Number <span class="sort-icon">↕</span></th>
+          <th data-col="No. Vat">No. Vat <span class="sort-icon">↕</span></th>
+          <th data-col="Curr." class="center">Curr. <span class="sort-icon">↕</span></th>
+          <th data-col="Dpp Amount" class="num">DPP <span class="sort-icon">↕</span></th>
+          <th data-col="Vat Amount" class="num">VAT <span class="sort-icon">↕</span></th>
+          <th data-col="Meterai" class="num">Meterai <span class="sort-icon">↕</span></th>
+          <th data-col="Outstanding" class="num">Outstanding <span class="sort-icon">↕</span></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="13" class="empty-msg">Silakan pilih file <b>data.xlsx</b> terlebih dahulu untuk memuat data.</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 
 <script>
-  // ================= NAVIGASI MENU UTAMA =================
-  const navButtons = document.querySelectorAll('.nav-btn');
-  const pageSections = document.querySelectorAll('.page-section');
-  const pageTitle = document.getElementById('pageTitle');
-  const sectionLabels = {
-    postingSection: 'Posting File',
-    outstandingSection: 'OUTSTANDING',
-    arSection: 'OUTSTANDING A/R'
-  };
-
-  function switchMenu(targetId) {
-    navButtons.forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.target === targetId);
-    });
-    pageSections.forEach(sec => {
-      sec.classList.toggle('active', sec.id === targetId);
-    });
-    pageTitle.textContent = sectionLabels[targetId] || 'Monitoring';
-  }
-
-  navButtons.forEach(btn => {
-    btn.addEventListener('click', () => switchMenu(btn.dataset.target));
-  });
-
-  // ================= UTILITAS UMUM =================
-  function escapeHtml(str) {
-    return String(str ?? '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-  }
-
-  function formatAngka(num) {
-    return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(num) || 0);
-  }
-
-  function parseNumber(val) {
-    if (typeof val === 'number') return isNaN(val) ? 0 : val;
-    if (val === null || val === undefined || val === '') return 0;
-    let str = String(val).trim();
-    // Tangani format minus dalam tanda kurung seperti (1.000)
-    const isNegParen = /^\(.*\)$/.test(str);
-    str = str.replace(/[^0-9.,-]/g, '');
-    if (!str) return 0;
-
-    // Jika ada koma dan titik, tentukan pemisah desimal
-    if (str.includes(',') && str.includes('.')) {
-      if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
-        str = str.replace(/\./g, '').replace(',', '.');
-      } else {
-        str = str.replace(/,/g, '');
-      }
-    } else if (str.includes(',')) {
-      const parts = str.split(',');
-      // Jika bagian setelah koma 3 digit dan bukan desimal, anggap ribuan
-      if (parts.length === 2 && parts[1].length === 3 && !str.startsWith('0,')) {
-        str = str.replace(',', '');
-      } else {
-        str = str.replace(',', '.');
-      }
-    }
-
-    const parsed = parseFloat(str);
-    if (isNaN(parsed)) return 0;
-    return isNegParen ? -Math.abs(parsed) : parsed;
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-  }
-
-  function formatDateValue(val) {
-    if (!val && val !== 0) return '';
-    if (val instanceof Date && !isNaN(val.getTime())) {
-      const d = String(val.getDate()).padStart(2, '0');
-      const m = String(val.getMonth() + 1).padStart(2, '0');
-      const y = val.getFullYear();
-      return `${d}/${m}/${y}`;
-    }
-    // Serial number tanggal Excel (umumnya antara 20000 dan 60000)
-    if (typeof val === 'number' && val > 20000 && val < 60000) {
-      const utcDays = Math.floor(val - 25569);
-      const dt = new Date(utcDays * 86400 * 1000);
-      if (!isNaN(dt.getTime())) {
-        const d = String(dt.getUTCDate()).padStart(2, '0');
-        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-        const y = dt.getUTCFullYear();
-        return `${d}/${m}/${y}`;
-      }
-    }
-    return String(val).trim();
-  }
-
-  function parseDateFlexible(dateStr) {
-    if (!dateStr) return 0;
-    const str = String(dateStr).trim();
-    const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
-    if (dmyMatch) {
-      let year = Number(dmyMatch[3]);
-      if (year < 100) year += 2000;
-      return new Date(year, Number(dmyMatch[2]) - 1, Number(dmyMatch[1])).getTime() || 0;
-    }
-    const ts = new Date(str).getTime();
-    return isNaN(ts) ? 0 : ts;
-  }
-
-  function pickField(row, candidates) {
-    const keys = Object.keys(row);
-    const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    for (const cand of candidates) {
-      const targetNorm = normalize(cand);
-      const exact = keys.find(k => normalize(k) === targetNorm);
-      if (exact !== undefined && row[exact] !== '' && row[exact] !== null && row[exact] !== undefined) {
-        return row[exact];
-      }
-    }
-    return '';
-  }
-
-  function findHeaderRowIndex(sheet, requiredAnyKeywords) {
-    const rowsAsArray = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-    for (let i = 0; i < Math.min(rowsAsArray.length, 25); i++) {
-      const joined = rowsAsArray[i].map(c => String(c).toLowerCase().trim()).join(' | ');
-      const matched = requiredAnyKeywords.some(kw => joined.includes(kw.toLowerCase()));
-      if (matched) return i;
-    }
-    return 0;
-  }
-
-  // ================= STATE DATA =================
   let rawData = [];
   let currentSort = { col: 'No.', dir: 'asc' };
 
-  let outRawData = [];
-  let outCurrentSort = { col: 'Unit', dir: 'asc' };
-
-  let postedFiles = [];
-
-  // ================= DOM OUTSTANDING A/R =================
   const fileInput = document.getElementById('fileInput');
   const clientFilter = document.getElementById('clientFilter');
   const unitFilter = document.getElementById('unitFilter');
@@ -514,74 +193,56 @@
   const tableBody = document.getElementById('tableBody');
   const summaryBox = document.getElementById('summaryBox');
 
-  function loadARFromWorkbook(workbook) {
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const headerRowIndex = findHeaderRowIndex(sheet, ['client name', 'dpp amount', 'nama group', 'd/n date']);
-    const json = XLSX.utils.sheet_to_json(sheet, { range: headerRowIndex, defval: '', raw: true });
-
-    const mapped = json.map((row, idx) => {
-      const rawNo = pickField(row, ['No.', 'No', 'Nomor']);
-      const clientName = String(pickField(row, ['Client Name', 'Client', 'Customer Name', 'Customer'])).trim();
-      const unit = String(pickField(row, ['Unit', 'Business Unit', 'Divisi'])).trim();
-      const dnDate = formatDateValue(pickField(row, ['D/N Date', 'DN Date', 'Tanggal D/N', 'Date']));
-      const namaGroup = String(pickField(row, ['Nama Group', 'Group', 'Group Name'])).trim();
-      const namaCharge = String(pickField(row, ['Nama Charge', 'Charge', 'Charge Name', 'Keterangan'])).trim();
-      const dnNumber = String(pickField(row, ['D/N Number', 'DN Number', 'No. D/N', 'No DN'])).trim();
-      const noVat = String(pickField(row, ['No. Vat', 'No VAT', 'VAT Number', 'Faktur Pajak'])).trim();
-      const curr = String(pickField(row, ['Curr.', 'Curr', 'Currency', 'Mata Uang'])).trim();
-      const dppAmount = parseNumber(pickField(row, ['Dpp Amount', 'DPP Amount', 'DPP', 'Dpp']));
-      const vatAmount = parseNumber(pickField(row, ['Vat Amount', 'VAT Amount', 'VAT', 'PPN']));
-      const meterai = parseNumber(pickField(row, ['Meterai', 'Bea Meterai', 'Stamp']));
-      const outstanding = parseNumber(pickField(row, ['Outstanding', 'Saldo', 'Sisa', 'Amount']));
-
-      const hasAnyData = clientName || unit || dnNumber || noVat || dppAmount !== 0 || vatAmount !== 0 || outstanding !== 0;
-      const numericNo = Number(String(rawNo).replace(/[^0-9.-]/g, ''));
-      const finalNo = !isNaN(numericNo) && numericNo > 0 ? numericNo : (idx + 1);
-
-      return {
-        _hasData: hasAnyData,
-        'No.': finalNo,
-        'Client Name': clientName,
-        'Unit': unit,
-        'D/N Date': dnDate,
-        'Nama Group': namaGroup,
-        'Nama Charge': namaCharge,
-        'D/N Number': dnNumber,
-        'No. Vat': noVat,
-        'Curr.': curr,
-        'Dpp Amount': dppAmount,
-        'Vat Amount': vatAmount,
-        'Meterai': meterai,
-        'Outstanding': outstanding
-      };
-    });
-
-    rawData = mapped
-      .filter(r => r._hasData)
-      .map(({ _hasData, ...rest }) => rest);
-
-    populateFilters();
-    const hasRows = rawData.length > 0;
-    clientFilter.disabled = !hasRows;
-    unitFilter.disabled = !hasRows;
-    dateFilter.disabled = !hasRows;
-    groupFilter.disabled = !hasRows;
-    sortSelect.disabled = !hasRows;
-    renderTable();
-    return rawData.length;
-  }
-
+  // 1. Membaca File Excel (Melewati 3 baris judul atas, mengambil header di baris ke-4)
   fileInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = (evt) => {
-      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: true });
-      loadARFromWorkbook(workbook);
+      const data = new Uint8Array(evt.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+      // range: 3 artinya mulai membaca dari baris indeks ke-3 (baris ke-4 di Excel)
+      const json = XLSX.utils.sheet_to_json(sheet, { range: 3, defval: '' });
+
+      // Filter hanya baris transaksi yang memiliki nomor urut ('No.') dan abaikan baris Total bawah
+      rawData = json.filter(row => row['No.'] !== '' && !isNaN(Number(row['No.']))).map(row => ({
+        'No.': Number(row['No.']),
+        'Client Name': String(row['Client Name'] || '').trim(),
+        'Unit': String(row['Unit'] || '').trim(),
+        'D/N Date': String(row['D/N Date'] || '').trim(),
+        'Nama Group': String(row['Nama Group'] || '').trim(),
+        'Nama Charge': String(row['Nama Charge'] || '').trim(),
+        'D/N Number': String(row['D/N Number'] || '').trim(),
+        'No. Vat': String(row['No. Vat'] || '').trim(),
+        'Curr.': String(row['Curr.'] || '').trim(),
+        'Dpp Amount': Number(row['Dpp Amount']) || 0,
+        'Vat Amount': Number(row['Vat Amount']) || 0,
+        'Meterai': Number(row['Meterai']) || 0,
+        'Outstanding': Number(row['Outstanding']) || 0
+      }));
+
+      populateFilters();
+      clientFilter.disabled = false;
+      unitFilter.disabled = false;
+      dateFilter.disabled = false;
+      groupFilter.disabled = false;
+      sortSelect.disabled = false;
+      renderTable();
     };
     reader.readAsArrayBuffer(file);
   });
 
+  // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
+  function parseDateID(dateStr) {
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return 0;
+    return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
+  }
+
+  // Mengisi dropdown filter Client Name, Unit, D/N Date, dan Nama Group secara otomatis
   function populateFilters() {
     const clients = [...new Set(rawData.map(r => r['Client Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     clientFilter.innerHTML = '<option value="">Semua Client Name</option>' +
@@ -591,7 +252,7 @@
     unitFilter.innerHTML = '<option value="">Semua Unit</option>' +
       units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
 
-    const dates = [...new Set(rawData.map(r => r['D/N Date']).filter(Boolean))].sort((a, b) => parseDateFlexible(b) - parseDateFlexible(a));
+    const dates = [...new Set(rawData.map(r => r['D/N Date']).filter(Boolean))].sort((a, b) => parseDateID(b) - parseDateID(a));
     dateFilter.innerHTML = '<option value="">Semua D/N Date</option>' +
       dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
 
@@ -600,27 +261,44 @@
       groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
   }
 
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  // Format angka ke Rupiah
+  function formatAngka(num) {
+    return new Intl.NumberFormat('id-ID').format(num);
+  }
+
+  // 2. Fungsi Utama Filter dan Penyortiran
   function renderTable() {
     const selectedClient = clientFilter.value;
     const selectedUnit = unitFilter.value;
     const selectedDate = dateFilter.value;
     const selectedGroup = groupFilter.value;
 
+    // Filter data berdasarkan dropdown
     let filtered = rawData.filter(row => {
-      return (!selectedClient || row['Client Name'] === selectedClient) &&
-             (!selectedUnit || row['Unit'] === selectedUnit) &&
-             (!selectedDate || row['D/N Date'] === selectedDate) &&
-             (!selectedGroup || row['Nama Group'] === selectedGroup);
+      const matchClient = !selectedClient || row['Client Name'] === selectedClient;
+      const matchUnit = !selectedUnit || row['Unit'] === selectedUnit;
+      const matchDate = !selectedDate || row['D/N Date'] === selectedDate;
+      const matchGroup = !selectedGroup || row['Nama Group'] === selectedGroup;
+
+      return matchClient && matchUnit && matchDate && matchGroup;
     });
 
+    // Penyortiran
     const { col, dir } = currentSort;
     const multiplier = dir === 'asc' ? 1 : -1;
 
     filtered.sort((a, b) => {
       let valA = a[col];
       let valB = b[col];
+
       if (col === 'D/N Date') {
-        return (parseDateFlexible(valA) - parseDateFlexible(valB)) * multiplier;
+        return (parseDateID(valA) - parseDateID(valB)) * multiplier;
       }
       if (typeof valA === 'number' && typeof valB === 'number') {
         return (valA - valB) * multiplier;
@@ -628,11 +306,13 @@
       return String(valA).localeCompare(String(valB), 'id') * multiplier;
     });
 
+    // Hitung total Outstanding hasil filter
     const totalOutstanding = filtered.reduce((sum, r) => sum + r['Outstanding'], 0);
     summaryBox.textContent = `Baris: ${filtered.length} | Total Outstanding: Rp ${formatAngka(totalOutstanding)}`;
 
+    // Render ke HTML
     if (filtered.length === 0) {
-      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan filter atau file belum memiliki baris data valid.</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan filter yang dipilih.</td></tr>';
       return;
     }
 
@@ -655,6 +335,7 @@
     `).join('');
   }
 
+  // Event Listener untuk Dropdown Filter dan Klik Header Tabel
   clientFilter.addEventListener('change', renderTable);
   unitFilter.addEventListener('change', renderTable);
   dateFilter.addEventListener('change', renderTable);
@@ -666,7 +347,7 @@
     renderTable();
   });
 
-  document.querySelectorAll('#dataTable thead th').forEach(th => {
+  document.querySelectorAll('thead th').forEach(th => {
     th.addEventListener('click', () => {
       if (rawData.length === 0) return;
       const col = th.dataset.col;
@@ -674,267 +355,6 @@
       currentSort.col = col;
       renderTable();
     });
-  });
-
-  // ================= DOM & LOGIKA OUTSTANDING =================
-  const outFileInput = document.getElementById('outFileInput');
-  const outUnitFilter = document.getElementById('outUnitFilter');
-  const outSearchInput = document.getElementById('outSearchInput');
-  const outSortSelect = document.getElementById('outSortSelect');
-  const outTableBody = document.getElementById('outTableBody');
-  const outSummaryBox = document.getElementById('outSummaryBox');
-
-  function loadOutstandingFromWorkbook(workbook) {
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const headerRowIndex = findHeaderRowIndex(sheet, ['due date', '30-jun-26', '30 jun 26', 'penalty 0.10%', 'penalty 0,10%']);
-    const json = XLSX.utils.sheet_to_json(sheet, { range: headerRowIndex, defval: '', raw: true });
-
-    outRawData = json
-      .map(row => {
-        const unit = String(pickField(row, ['Unit', 'Business Unit', 'Divisi'])).trim();
-        const dnNumber = String(pickField(row, ['D/N Number', 'DN Number', 'No. D/N'])).trim();
-        const vatNumber = String(pickField(row, ['VAT Number', 'No. Vat', 'No VAT', 'Faktur Pajak'])).trim();
-        const dueDate = formatDateValue(pickField(row, ['Due Date', 'Jatuh Tempo']));
-        const dueDatePlus1 = formatDateValue(pickField(row, ['Due Date +1', 'Due Date+1', 'Due Date + 1']));
-        const penalty = parseNumber(pickField(row, ['penalty', 'Penalty', 'Denda']));
-        const jun30 = parseNumber(pickField(row, ['30-Jun-26', '30 Jun 26', '30/06/2026', '30-06-2026']));
-        const outstanding = parseNumber(pickField(row, ['Outstanding', 'Saldo', 'Sisa', 'Amount']));
-        const rawPenalty010 = pickField(row, ['Penalty 0.10%', 'Penalty 0,10%', '0,10%', '0.10%']);
-        const penalty010 = rawPenalty010 !== '' ? parseNumber(rawPenalty010) : Number((outstanding * 0.001).toFixed(2));
-
-        return {
-          'Unit': unit,
-          'D/N Number': dnNumber,
-          'VAT Number': vatNumber,
-          'Due Date': dueDate,
-          'Due Date +1': dueDatePlus1,
-          'penalty': penalty,
-          '30-Jun-26': jun30,
-          'Outstanding': outstanding,
-          'Penalty 0.10%': penalty010
-        };
-      })
-      .filter(r => r['Unit'] || r['D/N Number'] || r['VAT Number'] || r['Outstanding'] !== 0);
-
-    populateOutFilters();
-    const hasRows = outRawData.length > 0;
-    outUnitFilter.disabled = !hasRows;
-    outSearchInput.disabled = !hasRows;
-    outSortSelect.disabled = !hasRows;
-    renderOutTable();
-    return outRawData.length;
-  }
-
-  outFileInput.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: true });
-      loadOutstandingFromWorkbook(workbook);
-    };
-    reader.readAsArrayBuffer(file);
-  });
-
-  function populateOutFilters() {
-    const units = [...new Set(outRawData.map(r => r['Unit']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
-    outUnitFilter.innerHTML = '<option value="">Semua Unit</option>' +
-      units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
-  }
-
-  function renderOutTable() {
-    const selectedUnit = outUnitFilter.value;
-    const kw = outSearchInput.value.toLowerCase().trim();
-
-    let filtered = outRawData.filter(row => {
-      const matchUnit = !selectedUnit || row['Unit'] === selectedUnit;
-      const matchKw = !kw || [row['Unit'], row['D/N Number'], row['VAT Number'], row['Due Date']].some(
-        v => String(v).toLowerCase().includes(kw)
-      );
-      return matchUnit && matchKw;
-    });
-
-    const { col, dir } = outCurrentSort;
-    const multiplier = dir === 'asc' ? 1 : -1;
-
-    filtered.sort((a, b) => {
-      let valA = a[col];
-      let valB = b[col];
-      if (col === 'Due Date' || col === 'Due Date +1') {
-        return (parseDateFlexible(valA) - parseDateFlexible(valB)) * multiplier;
-      }
-      if (typeof valA === 'number' && typeof valB === 'number') {
-        return (valA - valB) * multiplier;
-      }
-      return String(valA).localeCompare(String(valB), 'id') * multiplier;
-    });
-
-    const totalOut = filtered.reduce((sum, r) => sum + r['Outstanding'], 0);
-    const totalPen010 = filtered.reduce((sum, r) => sum + r['Penalty 0.10%'], 0);
-    outSummaryBox.textContent = `Baris: ${filtered.length} | Outstanding: Rp ${formatAngka(totalOut)} | Penalty 0.10%: Rp ${formatAngka(totalPen010)}`;
-
-    if (filtered.length === 0) {
-      outTableBody.innerHTML = '<tr><td colspan="9" class="empty-msg">Tidak ada data OUTSTANDING yang cocok atau file belum memiliki baris data valid.</td></tr>';
-      return;
-    }
-
-    outTableBody.innerHTML = filtered.map(r => `
-      <tr>
-        <td><b>${escapeHtml(r['Unit'])}</b></td>
-        <td>${escapeHtml(r['D/N Number'])}</td>
-        <td>${escapeHtml(r['VAT Number'])}</td>
-        <td class="center">${escapeHtml(r['Due Date'])}</td>
-        <td class="center">${escapeHtml(r['Due Date +1'])}</td>
-        <td class="num">${formatAngka(r['penalty'])}</td>
-        <td class="num">${formatAngka(r['30-Jun-26'])}</td>
-        <td class="num"><b>${formatAngka(r['Outstanding'])}</b></td>
-        <td class="num"><b>${formatAngka(r['Penalty 0.10%'])}</b></td>
-      </tr>
-    `).join('');
-  }
-
-  outUnitFilter.addEventListener('change', renderOutTable);
-  outSearchInput.addEventListener('input', renderOutTable);
-
-  outSortSelect.addEventListener('change', (e) => {
-    const [col, dir] = e.target.value.split('|');
-    outCurrentSort = { col, dir };
-    renderOutTable();
-  });
-
-  document.querySelectorAll('#outTable thead th').forEach(th => {
-    th.addEventListener('click', () => {
-      if (outRawData.length === 0) return;
-      const col = th.dataset.col;
-      outCurrentSort.dir = (outCurrentSort.col === col && outCurrentSort.dir === 'asc') ? 'desc' : 'asc';
-      outCurrentSort.col = col;
-      renderOutTable();
-    });
-  });
-
-  // ================= LOGIKA MENU POSTING FILE =================
-  const postFileInput = document.getElementById('postFileInput');
-  const targetMenuSelect = document.getElementById('targetMenuSelect');
-  const btnPostFile = document.getElementById('btnPostFile');
-  const postFeedback = document.getElementById('postFeedback');
-  const postedFilesBody = document.getElementById('postedFilesBody');
-
-  function detectWorkbookTarget(workbook) {
-    let outScore = 0;
-    let arScore = 0;
-
-    for (const sheetName of workbook.SheetNames) {
-      const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-      const flatText = rows.slice(0, 25).flat().map(v => String(v).toLowerCase()).join(' ');
-
-      if (flatText.includes('due date') || flatText.includes('30-jun-26') || flatText.includes('30 jun 26') || flatText.includes('penalty 0.10%') || flatText.includes('penalty 0,10%')) {
-        outScore += 2;
-      }
-      if (flatText.includes('penalty')) {
-        outScore += 1;
-      }
-      if (flatText.includes('client name') || flatText.includes('nama group') || flatText.includes('nama charge') || flatText.includes('dpp amount') || flatText.includes('vat amount')) {
-        arScore += 2;
-      }
-    }
-
-    return outScore > arScore ? 'outstanding' : 'ar';
-  }
-
-  function renderPostedFiles() {
-    if (postedFiles.length === 0) {
-      postedFilesBody.innerHTML = '<tr><td colspan="8" class="empty-msg">Belum ada file yang diposting.</td></tr>';
-      return;
-    }
-
-    postedFilesBody.innerHTML = postedFiles.map((item, idx) => `
-      <tr>
-        <td class="center">${idx + 1}</td>
-        <td><b>${escapeHtml(item.name)}</b></td>
-        <td>${escapeHtml(item.type || 'File')}</td>
-        <td class="num">${formatBytes(item.size)}</td>
-        <td><span class="status-badge info">${escapeHtml(item.targetLabel)}</span></td>
-        <td><span class="status-badge ${item.isWarn ? 'warn' : ''}">${escapeHtml(item.status)}</span></td>
-        <td>${escapeHtml(item.time)}</td>
-        <td class="center">
-          <button type="button" class="btn-action" style="height:26px; padding:0 10px; font-size:11px; background:#1e3a8a;" onclick="openTargetFromLog(${idx})">Buka</button>
-        </td>
-      </tr>
-    `).join('');
-  }
-
-  window.openTargetFromLog = function(index) {
-    const item = postedFiles[index];
-    if (!item) return;
-    switchMenu(item.targetKey === 'outstanding' ? 'outstandingSection' : 'arSection');
-  };
-
-  btnPostFile.addEventListener('click', () => {
-    const file = postFileInput.files[0];
-    if (!file) {
-      postFeedback.textContent = 'Silakan pilih file terlebih dahulu sebelum klik Kirim ke Tempatnya.';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const buffer = new Uint8Array(evt.target.result);
-      let chosenTarget = targetMenuSelect.value;
-      let statusMsg = 'Tersimpan di daftar file';
-      let isWarn = false;
-      let loadedCount = 0;
-
-      try {
-        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-        if (workbook && workbook.SheetNames && workbook.SheetNames.length > 0) {
-          if (chosenTarget === 'auto') {
-            chosenTarget = detectWorkbookTarget(workbook);
-          }
-
-          if (chosenTarget === 'outstanding') {
-            loadedCount = loadOutstandingFromWorkbook(workbook);
-          } else {
-            loadedCount = loadARFromWorkbook(workbook);
-          }
-
-          if (loadedCount > 0) {
-            statusMsg = `Berhasil dimuat (${loadedCount} baris)`;
-          } else {
-            statusMsg = 'File terbaca, tetapi 0 baris cocok (cek header kolom)';
-            isWarn = true;
-          }
-        } else {
-          if (chosenTarget === 'auto') chosenTarget = 'ar';
-          statusMsg = 'Bukan file spreadsheet/tabel, tersimpan di log';
-          isWarn = true;
-        }
-      } catch (err) {
-        if (chosenTarget === 'auto') chosenTarget = 'ar';
-        statusMsg = 'Format bukan Excel/CSV, tersimpan di log';
-        isWarn = true;
-      }
-
-      const targetLabel = chosenTarget === 'outstanding' ? 'OUTSTANDING' : 'OUTSTANDING A/R';
-      const nowTime = new Date().toLocaleString('id-ID');
-
-      postedFiles.unshift({
-        name: file.name,
-        type: file.type || (file.name.split('.').pop() || 'FILE').toUpperCase(),
-        size: file.size,
-        targetKey: chosenTarget,
-        targetLabel,
-        status: statusMsg,
-        isWarn,
-        time: nowTime
-      });
-
-      renderPostedFiles();
-      postFeedback.innerHTML = `File <b>${escapeHtml(file.name)}</b> diproses ke <b>${escapeHtml(targetLabel)}</b> (${escapeHtml(statusMsg)}). Klik tombol <b>Buka</b> pada baris riwayat atau klik tab menu di atas untuk melihat datanya.`;
-      postFileInput.value = '';
-    };
-
-    reader.readAsArrayBuffer(file);
   });
 </script>
 
