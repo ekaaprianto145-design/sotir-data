@@ -15,40 +15,106 @@
       --text: #1e293b;
     }
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
-    .container { max-width: 1400px; margin: auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
-    h2 { margin-top: 0; color: var(--primary); font-size: 1.4rem; }
+    body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
 
-    /* Toolbar Kontrol */
+    /* Dioptimalkan untuk lebar layar laptop (1280px - 1536px) */
+    .container {
+      width: 100%;
+      max-width: 1380px;
+      margin: auto;
+      background: #fff;
+      padding: 16px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    }
+    h2 { margin: 0 0 12px 0; color: var(--primary); font-size: 1.25rem; }
+
+    /* Toolbar Kontrol Ringkas untuk Laptop */
     .controls {
-      display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
-      align-items: center; background: #f1f5f9; padding: 14px; border-radius: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+      background: #f1f5f9;
+      padding: 10px 12px;
+      border-radius: 8px;
     }
     .controls input[type="file"],
     .controls input[type="text"],
     .controls select {
-      padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: #fff;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+      background: #fff;
+      height: 34px;
     }
-    .controls input[type="text"] { flex: 1; min-width: 240px; }
+    .controls input[type="file"] { max-width: 210px; }
+    .controls input[type="text"] { flex: 1; min-width: 180px; }
+    .controls select { max-width: 210px; }
+
     .summary {
-      margin-left: auto; font-size: 14px; font-weight: 600; color: var(--primary);
-      background: #dbeafe; padding: 8px 14px; border-radius: 6px;
+      margin-left: auto;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--primary);
+      background: #dbeafe;
+      padding: 7px 12px;
+      border-radius: 6px;
+      white-space: nowrap;
     }
 
-    /* Tabel */
-    .table-wrapper { overflow-x: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 6px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    /* Tabel disesuaikan agar padat dan muat lebih banyak kolom di layar laptop */
+    .table-wrapper {
+      overflow-x: auto;
+      max-height: 72vh;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
     thead th {
-      position: sticky; top: 0; background: var(--primary); color: #fff;
-      padding: 10px 8px; text-align: left; cursor: pointer; user-select: none; white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--primary);
+      color: #fff;
+      padding: 8px 7px;
+      text-align: left;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      font-weight: 600;
     }
     thead th:hover { background: var(--primary-hover); }
-    thead th span.sort-icon { margin-left: 5px; font-size: 11px; opacity: 0.8; }
-    tbody td { padding: 8px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
-    tbody tr:hover { background: #f1f5f9; }
+    thead th span.sort-icon { margin-left: 3px; font-size: 10px; opacity: 0.8; }
+
+    tbody td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    /* Batasi lebar teks panjang agar kolom angka tetap terlihat tanpa scroll berlebih di laptop */
+    td.client-col {
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    td.charge-col {
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    tbody tr:nth-child(even) { background: #fafbfd; }
+    tbody tr:hover { background: #eff6ff; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .center { text-align: center; }
-    .empty-msg { text-align: center; padding: 30px; color: #64748b; }
+    .empty-msg { text-align: center; padding: 28px; color: #64748b; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -60,10 +126,20 @@
   <div class="controls">
     <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
     <input type="text" id="searchInput" placeholder="Cari Client Name, Unit, D/N Number, No. Vat, Charge..." disabled>
-    <select id="groupFilter" disabled>
+
+    <select id="clientFilter" disabled title="Filter Client Name">
+      <option value="">Semua Client Name</option>
+    </select>
+
+    <select id="unitFilter" disabled title="Filter Unit">
+      <option value="">Semua Unit</option>
+    </select>
+
+    <select id="groupFilter" disabled title="Filter Nama Group">
       <option value="">Semua Group</option>
     </select>
-    <select id="sortSelect" disabled>
+
+    <select id="sortSelect" disabled title="Urutkan data">
       <option value="No.|asc">Urutkan: No. (Terkecil)</option>
       <option value="Outstanding|desc">Outstanding (Terbesar)</option>
       <option value="Outstanding|asc">Outstanding (Terkecil)</option>
@@ -72,6 +148,7 @@
       <option value="D/N Date|desc">Tanggal D/N (Terbaru)</option>
       <option value="D/N Date|asc">Tanggal D/N (Terlama)</option>
     </select>
+
     <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
   </div>
 
@@ -80,17 +157,17 @@
     <table id="dataTable">
       <thead>
         <tr>
-          <th data-col="No.">No. <span class="sort-icon">↕</span></th>
+          <th data-col="No." class="center">No. <span class="sort-icon">↕</span></th>
           <th data-col="Client Name">Client Name <span class="sort-icon">↕</span></th>
           <th data-col="Unit">Unit <span class="sort-icon">↕</span></th>
-          <th data-col="D/N Date">D/N Date <span class="sort-icon">↕</span></th>
-          <th data-col="Nama Group">Nama Group <span class="sort-icon">↕</span></th>
-          <th data-col="Nama Charge">Nama Charge <span class="sort-icon">↕</span></th>
+          <th data-col="D/N Date" class="center">D/N Date <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Group">Group <span class="sort-icon">↕</span></th>
+          <th data-col="Nama Charge">Charge <span class="sort-icon">↕</span></th>
           <th data-col="D/N Number">D/N Number <span class="sort-icon">↕</span></th>
           <th data-col="No. Vat">No. Vat <span class="sort-icon">↕</span></th>
-          <th data-col="Curr.">Curr. <span class="sort-icon">↕</span></th>
-          <th data-col="Dpp Amount" class="num">Dpp Amount <span class="sort-icon">↕</span></th>
-          <th data-col="Vat Amount" class="num">Vat Amount <span class="sort-icon">↕</span></th>
+          <th data-col="Curr." class="center">Curr. <span class="sort-icon">↕</span></th>
+          <th data-col="Dpp Amount" class="num">DPP <span class="sort-icon">↕</span></th>
+          <th data-col="Vat Amount" class="num">VAT <span class="sort-icon">↕</span></th>
           <th data-col="Meterai" class="num">Meterai <span class="sort-icon">↕</span></th>
           <th data-col="Outstanding" class="num">Outstanding <span class="sort-icon">↕</span></th>
         </tr>
@@ -108,6 +185,8 @@
 
   const fileInput = document.getElementById('fileInput');
   const searchInput = document.getElementById('searchInput');
+  const clientFilter = document.getElementById('clientFilter');
+  const unitFilter = document.getElementById('unitFilter');
   const groupFilter = document.getElementById('groupFilter');
   const sortSelect = document.getElementById('sortSelect');
   const tableBody = document.getElementById('tableBody');
@@ -144,8 +223,10 @@
         'Outstanding': Number(row['Outstanding']) || 0
       }));
 
-      populateGroupFilter();
+      populateFilters();
       searchInput.disabled = false;
+      clientFilter.disabled = false;
+      unitFilter.disabled = false;
       groupFilter.disabled = false;
       sortSelect.disabled = false;
       renderTable();
@@ -153,11 +234,25 @@
     reader.readAsArrayBuffer(file);
   });
 
-  // Mengisi dropdown filter Nama Group secara otomatis dari data
-  function populateGroupFilter() {
-    const groups = [...new Set(rawData.map(r => r['Nama Group']).filter(Boolean))].sort();
+  // Mengisi dropdown filter Client Name, Unit, dan Nama Group secara otomatis
+  function populateFilters() {
+    const clients = [...new Set(rawData.map(r => r['Client Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+    clientFilter.innerHTML = '<option value="">Semua Client Name</option>' +
+      clients.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+    const units = [...new Set(rawData.map(r => r['Unit']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+    unitFilter.innerHTML = '<option value="">Semua Unit</option>' +
+      units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+
+    const groups = [...new Set(rawData.map(r => r['Nama Group']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     groupFilter.innerHTML = '<option value="">Semua Group</option>' +
-      groups.map(g => `<option value="${g}">${g}</option>`).join('');
+      groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
   }
 
   // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
@@ -175,17 +270,21 @@
   // 2. Fungsi Utama Pencarian, Filter, dan Penyortiran
   function renderTable() {
     const keyword = searchInput.value.toLowerCase().trim();
+    const selectedClient = clientFilter.value;
+    const selectedUnit = unitFilter.value;
     const selectedGroup = groupFilter.value;
 
     // Filter & Pencarian
     let filtered = rawData.filter(row => {
+      const matchClient = !selectedClient || row['Client Name'] === selectedClient;
+      const matchUnit = !selectedUnit || row['Unit'] === selectedUnit;
       const matchGroup = !selectedGroup || row['Nama Group'] === selectedGroup;
       const matchKeyword = !keyword || [
         row['No.'], row['Client Name'], row['Unit'], row['D/N Date'],
         row['Nama Group'], row['Nama Charge'], row['D/N Number'], row['No. Vat']
       ].some(val => String(val).toLowerCase().includes(keyword));
 
-      return matchGroup && matchKeyword;
+      return matchClient && matchUnit && matchGroup && matchKeyword;
     });
 
     // Penyortiran
@@ -211,21 +310,21 @@
 
     // Render ke HTML
     if (filtered.length === 0) {
-      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan pencarian.</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan pencarian atau filter.</td></tr>';
       return;
     }
 
     tableBody.innerHTML = filtered.map(r => `
       <tr>
         <td class="center">${r['No.']}</td>
-        <td><b>${r['Client Name']}</b></td>
-        <td>${r['Unit']}</td>
-        <td class="center">${r['D/N Date']}</td>
-        <td>${r['Nama Group']}</td>
-        <td>${r['Nama Charge']}</td>
-        <td>${r['D/N Number']}</td>
-        <td>${r['No. Vat']}</td>
-        <td class="center">${r['Curr.']}</td>
+        <td class="client-col" title="${escapeHtml(r['Client Name'])}"><b>${escapeHtml(r['Client Name'])}</b></td>
+        <td>${escapeHtml(r['Unit'])}</td>
+        <td class="center">${escapeHtml(r['D/N Date'])}</td>
+        <td>${escapeHtml(r['Nama Group'])}</td>
+        <td class="charge-col" title="${escapeHtml(r['Nama Charge'])}">${escapeHtml(r['Nama Charge'])}</td>
+        <td>${escapeHtml(r['D/N Number'])}</td>
+        <td>${escapeHtml(r['No. Vat'])}</td>
+        <td class="center">${escapeHtml(r['Curr.'])}</td>
         <td class="num">${formatAngka(r['Dpp Amount'])}</td>
         <td class="num">${formatAngka(r['Vat Amount'])}</td>
         <td class="num">${formatAngka(r['Meterai'])}</td>
@@ -236,6 +335,8 @@
 
   // Event Listener untuk Input Pencarian, Dropdown Filter, dan Klik Header Tabel
   searchInput.addEventListener('input', renderTable);
+  clientFilter.addEventListener('change', renderTable);
+  unitFilter.addEventListener('change', renderTable);
   groupFilter.addEventListener('change', renderTable);
 
   sortSelect.addEventListener('change', (e) => {
