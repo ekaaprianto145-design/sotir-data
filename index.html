@@ -41,7 +41,6 @@
       border-radius: 8px;
     }
     .controls input[type="file"],
-    .controls input[type="text"],
     .controls select {
       padding: 6px 10px;
       border: 1px solid var(--border);
@@ -51,8 +50,7 @@
       height: 34px;
     }
     .controls input[type="file"] { max-width: 210px; }
-    .controls input[type="text"] { flex: 1; min-width: 180px; }
-    .controls select { max-width: 210px; }
+    .controls select { max-width: 205px; }
 
     .summary {
       margin-left: auto;
@@ -122,10 +120,9 @@
 <div class="container">
   <h2>Data Outstanding A/R per 31 July 2026</h2>
 
-  <!-- Bagian Upload, Pencarian & Filter -->
+  <!-- Bagian Upload, Filter Dropdown & Sortir -->
   <div class="controls">
     <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
-    <input type="text" id="searchInput" placeholder="Cari Client Name, Unit, D/N Number, No. Vat, Charge..." disabled>
 
     <select id="clientFilter" disabled title="Filter Client Name">
       <option value="">Semua Client Name</option>
@@ -133,6 +130,10 @@
 
     <select id="unitFilter" disabled title="Filter Unit">
       <option value="">Semua Unit</option>
+    </select>
+
+    <select id="dateFilter" disabled title="Filter D/N Date">
+      <option value="">Semua D/N Date</option>
     </select>
 
     <select id="groupFilter" disabled title="Filter Nama Group">
@@ -184,9 +185,9 @@
   let currentSort = { col: 'No.', dir: 'asc' };
 
   const fileInput = document.getElementById('fileInput');
-  const searchInput = document.getElementById('searchInput');
   const clientFilter = document.getElementById('clientFilter');
   const unitFilter = document.getElementById('unitFilter');
+  const dateFilter = document.getElementById('dateFilter');
   const groupFilter = document.getElementById('groupFilter');
   const sortSelect = document.getElementById('sortSelect');
   const tableBody = document.getElementById('tableBody');
@@ -224,9 +225,9 @@
       }));
 
       populateFilters();
-      searchInput.disabled = false;
       clientFilter.disabled = false;
       unitFilter.disabled = false;
+      dateFilter.disabled = false;
       groupFilter.disabled = false;
       sortSelect.disabled = false;
       renderTable();
@@ -234,7 +235,14 @@
     reader.readAsArrayBuffer(file);
   });
 
-  // Mengisi dropdown filter Client Name, Unit, dan Nama Group secara otomatis
+  // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
+  function parseDateID(dateStr) {
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return 0;
+    return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
+  }
+
+  // Mengisi dropdown filter Client Name, Unit, D/N Date, dan Nama Group secara otomatis
   function populateFilters() {
     const clients = [...new Set(rawData.map(r => r['Client Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     clientFilter.innerHTML = '<option value="">Semua Client Name</option>' +
@@ -243,6 +251,10 @@
     const units = [...new Set(rawData.map(r => r['Unit']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     unitFilter.innerHTML = '<option value="">Semua Unit</option>' +
       units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+
+    const dates = [...new Set(rawData.map(r => r['D/N Date']).filter(Boolean))].sort((a, b) => parseDateID(b) - parseDateID(a));
+    dateFilter.innerHTML = '<option value="">Semua D/N Date</option>' +
+      dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
 
     const groups = [...new Set(rawData.map(r => r['Nama Group']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     groupFilter.innerHTML = '<option value="">Semua Group</option>' +
@@ -255,36 +267,26 @@
     }[m]));
   }
 
-  // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
-  function parseDateID(dateStr) {
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return 0;
-    return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
-  }
-
   // Format angka ke Rupiah
   function formatAngka(num) {
     return new Intl.NumberFormat('id-ID').format(num);
   }
 
-  // 2. Fungsi Utama Pencarian, Filter, dan Penyortiran
+  // 2. Fungsi Utama Filter dan Penyortiran
   function renderTable() {
-    const keyword = searchInput.value.toLowerCase().trim();
     const selectedClient = clientFilter.value;
     const selectedUnit = unitFilter.value;
+    const selectedDate = dateFilter.value;
     const selectedGroup = groupFilter.value;
 
-    // Filter & Pencarian
+    // Filter data berdasarkan dropdown
     let filtered = rawData.filter(row => {
       const matchClient = !selectedClient || row['Client Name'] === selectedClient;
       const matchUnit = !selectedUnit || row['Unit'] === selectedUnit;
+      const matchDate = !selectedDate || row['D/N Date'] === selectedDate;
       const matchGroup = !selectedGroup || row['Nama Group'] === selectedGroup;
-      const matchKeyword = !keyword || [
-        row['No.'], row['Client Name'], row['Unit'], row['D/N Date'],
-        row['Nama Group'], row['Nama Charge'], row['D/N Number'], row['No. Vat']
-      ].some(val => String(val).toLowerCase().includes(keyword));
 
-      return matchClient && matchUnit && matchGroup && matchKeyword;
+      return matchClient && matchUnit && matchDate && matchGroup;
     });
 
     // Penyortiran
@@ -310,7 +312,7 @@
 
     // Render ke HTML
     if (filtered.length === 0) {
-      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan pencarian atau filter.</td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="13" class="empty-msg">Tidak ada data yang cocok dengan filter yang dipilih.</td></tr>';
       return;
     }
 
@@ -333,10 +335,10 @@
     `).join('');
   }
 
-  // Event Listener untuk Input Pencarian, Dropdown Filter, dan Klik Header Tabel
-  searchInput.addEventListener('input', renderTable);
+  // Event Listener untuk Dropdown Filter dan Klik Header Tabel
   clientFilter.addEventListener('change', renderTable);
   unitFilter.addEventListener('change', renderTable);
+  dateFilter.addEventListener('change', renderTable);
   groupFilter.addEventListener('change', renderTable);
 
   sortSelect.addEventListener('change', (e) => {
