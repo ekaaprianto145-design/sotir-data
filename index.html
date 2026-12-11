@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monitoring Outstanding A/R</title>
-  <!-- Library SheetJS untuk membaca & menulis file Excel (.xlsx) langsung di browser -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -21,7 +20,6 @@
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
 
-    /* Dioptimalkan untuk lebar layar laptop (1280px - 1536px) */
     .container {
       width: 100%;
       max-width: 1380px;
@@ -33,7 +31,6 @@
     }
     h2 { margin: 0 0 12px 0; color: var(--primary); font-size: 1.25rem; }
 
-    /* Toolbar Kontrol Ringkas untuk Laptop */
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -70,10 +67,7 @@
       background: var(--success-hover) !important;
       border-color: var(--success-hover) !important;
     }
-    .btn-export:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+    .btn-export:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .summary {
       margin-left: auto;
@@ -86,7 +80,6 @@
       white-space: nowrap;
     }
 
-    /* Panel Alat Hitung Baris Terpilih */
     .calc-panel {
       display: flex;
       flex-wrap: wrap;
@@ -123,25 +116,8 @@
       gap: 6px;
       align-items: center;
     }
-    .btn-clear {
+    .btn-clear, .btn-export-selected {
       padding: 5px 10px;
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: #334155;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      height: 30px;
-    }
-    .btn-clear:hover:not(:disabled) { background: #f8fafc; }
-    .btn-clear:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .btn-export-selected {
-      padding: 5px 10px;
-      border: 1px solid var(--accent);
-      background: var(--accent);
-      color: #fff;
       border-radius: 6px;
       font-size: 12px;
       font-weight: 600;
@@ -149,10 +125,20 @@
       height: 30px;
       white-space: nowrap;
     }
+    .btn-clear {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+    }
+    .btn-clear:hover:not(:disabled) { background: #f8fafc; }
+    .btn-export-selected {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
     .btn-export-selected:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn-export-selected:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-clear:disabled, .btn-export-selected:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    /* Tabel disesuaikan agar padat dan muat lebih banyak kolom di layar laptop */
     .table-wrapper {
       overflow-x: auto;
       max-height: 68vh;
@@ -186,7 +172,6 @@
       border-bottom: 1px solid #e2e8f0;
       white-space: nowrap;
     }
-    /* Batasi lebar teks panjang agar kolom angka tetap terlihat tanpa scroll berlebih di laptop */
     td.client-col {
       max-width: 205px;
       overflow: hidden;
@@ -210,11 +195,10 @@
 <body>
 
 <div class="container">
-  <h2>Data Outstanding A/R per 31 July 2026</h2>
+  <h2 id="pageTitle">Data Outstanding A/R</h2>
 
-  <!-- Bagian Upload, Filter Dropdown, Sortir & Unduh Excel -->
   <div class="controls">
-    <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file data.xlsx">
+    <input type="file" id="fileInput" accept=".xlsx, .xls" title="Pilih file Excel">
 
     <select id="clientFilter" disabled title="Filter Client Name">
       <option value="">Semua Client Name</option>
@@ -249,7 +233,6 @@
     <div class="summary" id="summaryBox">Baris: 0 | Total: Rp 0</div>
   </div>
 
-  <!-- Panel Alat Hitung Baris Terpilih -->
   <div class="calc-panel" id="calcPanel">
     <div class="calc-stats">
       <span class="calc-badge" id="selectedCountBadge">Terpilih: 0 baris</span>
@@ -268,7 +251,6 @@
     </div>
   </div>
 
-  <!-- Bagian Tabel -->
   <div class="table-wrapper">
     <table id="dataTable">
       <thead>
@@ -292,7 +274,7 @@
         </tr>
       </thead>
       <tbody id="tableBody">
-        <tr><td colspan="14" class="empty-msg">Silakan pilih file <b>data.xlsx</b> terlebih dahulu untuk memuat data.</td></tr>
+        <tr><td colspan="14" class="empty-msg">Silakan pilih file Excel terlebih dahulu untuk memuat data.</td></tr>
       </tbody>
     </table>
   </div>
@@ -300,10 +282,11 @@
 
 <script>
   let rawData = [];
-  let visibleData = []; // Menyimpan data hasil filter & sorting yang sedang tampil
-  let selectedIds = new Set(); // Menyimpan _uid baris yang dipilih
+  let visibleData = [];
+  let selectedIds = new Set();
   let currentSort = { col: 'No.', dir: 'asc' };
 
+  const pageTitle = document.getElementById('pageTitle');
   const fileInput = document.getElementById('fileInput');
   const clientFilter = document.getElementById('clientFilter');
   const unitFilter = document.getElementById('unitFilter');
@@ -323,7 +306,19 @@
   const selMeteraiEl = document.getElementById('selMeterai');
   const selOutstandingEl = document.getElementById('selOutstanding');
 
-  // 1. Membaca File Excel (Melewati 3 baris judul atas, mengambil header di baris ke-4)
+  function cleanNum(val) {
+    if (typeof val === 'number') return isFinite(val) ? val : 0;
+    if (val === null || val === undefined || val === '') return 0;
+    const cleaned = String(val).replace(/[^0-9.-]/g, '');
+    const parsed = Number(cleaned);
+    return isFinite(parsed) ? parsed : 0;
+  }
+
+  function cleanStr(val) {
+    if (val === null || val === undefined) return '';
+    return String(val).replace(/\s+/g, ' ').trim();
+  }
+
   fileInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -334,31 +329,55 @@
       const workbook = XLSX.read(data, { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
-      // range: 3 artinya mulai membaca dari baris indeks ke-3 (baris ke-4 di Excel)
-      const json = XLSX.utils.sheet_to_json(sheet, { range: 3, defval: '' });
+      // Ambil judul dari baris 1 kolom B jika ada
+      const titleCell = sheet['B1'] ? cleanStr(sheet['B1'].v) : '';
+      if (titleCell) {
+        pageTitle.textContent = titleCell;
+      }
 
-      // Filter hanya baris transaksi yang memiliki nomor urut ('No.') dan abaikan baris Total bawah
-      rawData = json
-        .filter(row => row['No.'] !== '' && !isNaN(Number(row['No.'])))
-        .map((row, idx) => ({
-          _uid: `${idx}_${String(row['D/N Number'] || '').trim()}_${Number(row['No.'])}`,
-          'No.': Number(row['No.']),
-          'Client Name': String(row['Client Name'] || '').trim(),
-          'Unit': String(row['Unit'] || '').trim(),
-          'D/N Date': String(row['D/N Date'] || '').trim(),
-          'Nama Group': String(row['Nama Group'] || '').trim(),
-          'Nama Charge': String(row['Nama Charge'] || '').trim(),
-          'D/N Number': String(row['D/N Number'] || '').trim(),
-          'No. Vat': String(row['No. Vat'] || '').trim(),
-          'Curr.': String(row['Curr.'] || '').trim(),
-          'Dpp Amount': Number(row['Dpp Amount']) || 0,
-          'Vat Amount': Number(row['Vat Amount']) || 0,
-          'Meterai': Number(row['Meterai']) || 0,
-          'Outstanding': Number(row['Outstanding']) || 0
-        }));
+      // Baca mulai baris ke-3 (indeks 2) sebagai array baris agar posisi kolom akurat
+      const rows = XLSX.utils.sheet_to_json(sheet, { range: 2, header: 1, defval: '' });
+      // rows[0] adalah header baris ke-3, data transaksi dimulai dari rows[1] (baris ke-4 Excel)
+      const dataRows = rows.slice(1);
 
+      const parsed = [];
+      for (const r of dataRows) {
+        const clientName = cleanStr(r[1]); // Kolom B
+        const dnNumber = cleanStr(r[6]);   // Kolom G
+
+        // Abaikan baris kosong atau baris rekap TOTAL
+        if (!clientName || clientName.toUpperCase().startsWith('TOTAL')) continue;
+        if (!dnNumber && !cleanStr(r[2]) && !cleanStr(r[3])) continue;
+
+        const dpp = cleanNum(r[9]);          // Kolom J
+        const vat = cleanNum(r[10]);         // Kolom K
+        const meterai = cleanNum(r[11]);     // Kolom L
+        const payment = cleanNum(r[12]);     // Kolom M
+        const bp = cleanNum(r[17]);          // Kolom R
+        const rawOut = r[20] !== '' ? cleanNum(r[20]) : (dpp + vat + meterai - payment - bp);
+
+        parsed.push({
+          _uid: `${parsed.length}_${dnNumber}_${clientName}`,
+          'No.': parsed.length + 1,
+          'Client Name': clientName,
+          'Unit': cleanStr(r[2]),            // Kolom C
+          'D/N Date': cleanStr(r[3]),        // Kolom D
+          'Nama Group': cleanStr(r[4]),      // Kolom E
+          'Nama Charge': cleanStr(r[5]),     // Kolom F
+          'D/N Number': dnNumber,            // Kolom G
+          'No. Vat': cleanStr(r[7]),         // Kolom H
+          'Curr.': cleanStr(r[8]),           // Kolom I
+          'Dpp Amount': dpp,
+          'Vat Amount': vat,
+          'Meterai': meterai,
+          'Outstanding': rawOut
+        });
+      }
+
+      rawData = parsed;
       selectedIds.clear();
       populateFilters();
+
       clientFilter.disabled = false;
       unitFilter.disabled = false;
       dateFilter.disabled = false;
@@ -369,14 +388,12 @@
     reader.readAsArrayBuffer(file);
   });
 
-  // Konversi tanggal DD-MM-YYYY ke timestamp agar sortir tanggal akurat
   function parseDateID(dateStr) {
     const parts = dateStr.split('-');
     if (parts.length !== 3) return 0;
     return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
   }
 
-  // Mengisi dropdown filter Client Name, Unit, D/N Date, dan Nama Group secara otomatis
   function populateFilters() {
     const clients = [...new Set(rawData.map(r => r['Client Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
     clientFilter.innerHTML = '<option value="">Semua Client Name</option>' +
@@ -401,12 +418,10 @@
     }[m]));
   }
 
-  // Format angka ke Rupiah
   function formatAngka(num) {
     return new Intl.NumberFormat('id-ID').format(num);
   }
 
-  // Hitung ulang total baris yang sedang dipilih
   function updateSelectionCalculator() {
     const selectedRows = rawData.filter(r => selectedIds.has(r._uid));
     const count = selectedRows.length;
@@ -425,7 +440,6 @@
     clearSelectionBtn.disabled = count === 0;
     exportSelectedBtn.disabled = count === 0;
 
-    // Sinkronkan status checkbox "Pilih Semua" terhadap baris yang sedang tampil
     if (visibleData.length === 0) {
       selectAllCheckbox.disabled = true;
       selectAllCheckbox.checked = false;
@@ -438,31 +452,26 @@
     }
   }
 
-  // 2. Fungsi Utama Filter dan Penyortiran
   function renderTable() {
     const selectedClient = clientFilter.value;
     const selectedUnit = unitFilter.value;
     const selectedDate = dateFilter.value;
     const selectedGroup = groupFilter.value;
 
-    // Filter data berdasarkan dropdown
     let filtered = rawData.filter(row => {
       const matchClient = !selectedClient || row['Client Name'] === selectedClient;
       const matchUnit = !selectedUnit || row['Unit'] === selectedUnit;
       const matchDate = !selectedDate || row['D/N Date'] === selectedDate;
       const matchGroup = !selectedGroup || row['Nama Group'] === selectedGroup;
-
       return matchClient && matchUnit && matchDate && matchGroup;
     });
 
-    // Penyortiran
     const { col, dir } = currentSort;
     const multiplier = dir === 'asc' ? 1 : -1;
 
     filtered.sort((a, b) => {
       let valA = a[col];
       let valB = b[col];
-
       if (col === 'D/N Date') {
         return (parseDateID(valA) - parseDateID(valB)) * multiplier;
       }
@@ -472,15 +481,12 @@
       return String(valA).localeCompare(String(valB), 'id') * multiplier;
     });
 
-    // Simpan data yang sedang tampil untuk keperluan export Excel
     visibleData = filtered;
     exportBtn.disabled = visibleData.length === 0;
 
-    // Hitung total Outstanding hasil filter
     const totalOutstanding = filtered.reduce((sum, r) => sum + r['Outstanding'], 0);
     summaryBox.textContent = `Baris: ${filtered.length} | Total Outstanding: Rp ${formatAngka(totalOutstanding)}`;
 
-    // Render ke HTML
     if (filtered.length === 0) {
       tableBody.innerHTML = '<tr><td colspan="14" class="empty-msg">Tidak ada data yang cocok dengan filter yang dipilih.</td></tr>';
       updateSelectionCalculator();
@@ -514,7 +520,6 @@
     updateSelectionCalculator();
   }
 
-  // Helper membuat & mengunduh file Excel dari array baris data
   function exportRowsToExcel(rowsToExport, filePrefix) {
     if (rowsToExport.length === 0) return;
 
@@ -557,8 +562,8 @@
 
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
     worksheet['!cols'] = [
-      { wch: 7 }, { wch: 32 }, { wch: 16 }, { wch: 14 }, { wch: 20 },
-      { wch: 24 }, { wch: 20 }, { wch: 20 }, { wch: 8 }, { wch: 16 },
+      { wch: 7 }, { wch: 32 }, { wch: 16 }, { wch: 14 }, { wch: 24 },
+      { wch: 28 }, { wch: 24 }, { wch: 20 }, { wch: 8 }, { wch: 16 },
       { wch: 16 }, { wch: 14 }, { wch: 18 }
     ];
 
@@ -569,24 +574,20 @@
     XLSX.writeFile(workbook, `${filePrefix}_${timestamp}.xlsx`);
   }
 
-  // 3. Unduh Excel (Semua baris hasil filter/urutan)
   exportBtn.addEventListener('click', () => {
     exportRowsToExcel(visibleData, 'Outstanding_AR_Filtered');
   });
 
-  // 4. Unduh Excel (Hanya baris yang dipilih)
   exportSelectedBtn.addEventListener('click', () => {
     const selectedRows = rawData.filter(r => selectedIds.has(r._uid));
     exportRowsToExcel(selectedRows, 'Outstanding_AR_Selected');
   });
 
-  // Reset semua centang pilihan
   clearSelectionBtn.addEventListener('click', () => {
     selectedIds.clear();
     renderTable();
   });
 
-  // Pilih / batal pilih semua baris yang sedang tampil
   selectAllCheckbox.addEventListener('change', (e) => {
     const checked = e.target.checked;
     visibleData.forEach(r => {
@@ -596,7 +597,6 @@
     renderTable();
   });
 
-  // Centang per baris (delegation pada tbody)
   tableBody.addEventListener('change', (e) => {
     if (!e.target.classList.contains('row-checkbox')) return;
     const uid = e.target.dataset.uid;
@@ -611,7 +611,6 @@
     updateSelectionCalculator();
   });
 
-  // Event Listener untuk Dropdown Filter dan Klik Header Tabel
   clientFilter.addEventListener('change', renderTable);
   unitFilter.addEventListener('change', renderTable);
   dateFilter.addEventListener('change', renderTable);
